@@ -479,21 +479,28 @@ elif page == "Hotspot Explorer":
 
             if not hotspots.empty:
 
-                fig = px.scatter_mapbox(
-                    hotspots,
-                    lat="latitude",
-                    lon="longitude",
-                    size="accident_count",
-                    color="accident_count",
-                    hover_data=[
-                        "cluster",
-                        "accident_count"
-                    ],
-                    zoom=8,
-                    mapbox_style="open-street-map",
-                    title="DBSCAN Accident Hotspot Clusters"
-                )
+                fig = px.scatter_map(
+    hotspots,
+    lat="latitude",
+    lon="longitude",
+    size="accident_count",
+    color="accident_count",
+    hover_data=[
+        "cluster",
+        "accident_count"
+    ],
+    zoom=8,
+    map_style="open-street-map",
+    title="DBSCAN Accident Hotspot Clusters",
+    color_continuous_scale="Reds"
+)
 
+fig.update_layout(
+    template="plotly_white",
+    font=dict(color="#1e293b"),
+    title_font=dict(color="#102a43", size=20),
+    margin=dict(l=10, r=10, t=55, b=10)
+)
                 st.plotly_chart(
                     fig,
                     use_container_width=True
