@@ -288,3 +288,4 @@ elif page == "About Project":
 st.divider()
 
 st.caption("ROADGUARD AI | Data-Driven Road Safety Decision Support")
+    
