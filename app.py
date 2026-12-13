@@ -534,17 +534,12 @@ elif page == "Hotspot Explorer":
     color_continuous_scale="Reds"
 )
 
-fig.update_layout(
-    template="plotly_white",
-    font=dict(color="#1e293b"),
-    title_font=dict(color="#102a43", size=20),
-    margin=dict(l=10, r=10, t=55, b=10)
+                fig.update_layout(
+                    template="plotly_white",
+                    font=dict(color="#1e293b"),
+                    title_font=dict(color="#102a43", size=20),
+                    margin=dict(l=10, r=10, t=55, b=10)
 )
-                st.plotly_chart(
-                    fig,
-                    use_container_width=True
-                )
-
                 st.dataframe(
                     hotspots,
                     use_container_width=True,
