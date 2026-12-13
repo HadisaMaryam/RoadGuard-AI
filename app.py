@@ -23,43 +23,82 @@ st.markdown("""
 <style>
 .stApp {
     background-color: #f3f6fa;
+    color: #172b4d !important;
 }
+
+.stApp p,
+.stApp span,
+.stApp label,
+.stApp li {
+    color: #243b53;
+}
+
+h1, h2, h3, h4 {
+    color: #102a43 !important;
+}
+
 [data-testid="stSidebar"] {
     background-color: #102a43;
 }
+
 [data-testid="stSidebar"] * {
     color: white !important;
 }
+
 .block-container {
     padding-top: 1.5rem;
     max-width: 1450px;
 }
+
 .hero {
     background: linear-gradient(120deg, #102a43, #176b87);
     padding: 30px;
     border-radius: 18px;
-    color: white;
+    color: white !important;
     margin-bottom: 22px;
 }
+
 .hero h1 {
-    color: white;
+    color: white !important;
     font-size: 35px;
     margin-bottom: 5px;
 }
+
 .hero p {
-    color: #d9edf5;
+    color: #eaf6ff !important;
     font-size: 16px;
 }
+
 div[data-testid="stMetric"] {
     background: white;
     padding: 16px;
     border-radius: 13px;
-    border: 1px solid #e1e9f0;
+    border: 1px solid #d5e0eb;
     box-shadow: 0 3px 10px rgba(0,0,0,0.04);
 }
+
+div[data-testid="stMetric"] label {
+    color: #475569 !important;
+}
+
+div[data-testid="stMetricValue"] {
+    color: #102a43 !important;
+}
+
+.stTextInput input,
+.stTextArea textarea {
+    color: #172b4d !important;
+    background-color: white !important;
+}
+
+.stButton button {
+    background-color: #176b87;
+    color: white !important;
+    border-radius: 8px;
+}
+
 </style>
 """, unsafe_allow_html=True)
-
 
 # ---------------- DATA LOADING ----------------
 @st.cache_data
