@@ -94,7 +94,6 @@ div[data-testid="stMetricValue"] {
     color: white !important;
     border-radius: 8px;
 }
-
 </style>
 """, unsafe_allow_html=True)
 
@@ -295,614 +294,522 @@ if accident_data is None or accident_data.empty:
 # COMMON DATA COLUMNS
 # ==================================================
 
-year_col = find_col(
-    accident_data,
-    ["Year"]
-)
-
-month_col = find_col(
-    accident_data,
-    ["Month"]
-)
-
-cause_col = find_col(
-    accident_data,
-    ["Cause"]
-)
-
-area_col = find_col(
-    accident_data,
-    ["Area"]
-)
+year_col = find_col(accident_data, ["Year"])
+month_col = find_col(accident_data, ["Month"])
+cause_col = find_col(accident_data, ["Cause"])
+area_col = find_col(accident_data, ["Area"])
 
 fatal_col = find_col(
     accident_data,
     ["Fatal (1/0)", "Fatal"]
 )
 
-
 # ==================================================
-# 1. OVERVIEW DASHBOARD
+# OVERVIEW DASHBOARD
 # ==================================================
 
 if page == "Overview Dashboard":
 
-    st.subheader("Road Safety Overview")
+    st.subheader("📊 Project Overview")
 
     total_records = len(accident_data)
 
-    fatal_count = 0
+    total_deaths = 0
+    total_injured = 0
 
-    if fatal_col:
+    deaths_col = find_col(accident_data, ["Died", "Deaths"])
+    injured_col = find_col(accident_data, ["Injured"])
 
-        fatal_count = int(
-            (
-                numeric_series(
-                    accident_data,
-                    fatal_col
-                ) == 1
-            ).sum()
+    if deaths_col:
+        total_deaths = int(
+            numeric_series(accident_data, deaths_col)
+            .fillna(0).sum()
         )
 
-    gps_count = (
+    if injured_col:
+        total_injured = int(
+            numeric_series(accident_data, injured_col)
+            .fillna(0).sum()
+        )
+
+    fatal_records = 0
+
+    if fatal_col:
+        fatal_values = numeric_series(
+            accident_data, fatal_col
+        )
+
+        fatal_records = int(
+            (fatal_values == 1).sum()
+        )
+
+    gps_records = (
         len(gps_data)
         if gps_data is not None
         else 0
     )
 
-    candidate_count = (
-        len(candidate_data)
-        if candidate_data is not None
-        else 0
-    )
-
     col1, col2, col3, col4 = st.columns(4)
 
-    col1.metric(
-        "Total Accident Records",
-        f"{total_records:,}"
-    )
-
-    col2.metric(
-        "Fatal Records",
-        f"{fatal_count:,}"
-    )
-
-    col3.metric(
-        "Valid GPS Records",
-        f"{gps_count:,}"
-    )
-
-    col4.metric(
-        "Candidate Locations",
-        f"{candidate_count:,}"
-    )
-
-    st.caption(
-        "These are recorded dataset counts, "
-        "not population accident rates."
-    )
+    col1.metric("Total Accidents", f"{total_records:,}")
+    col2.metric("Fatal Records", f"{fatal_records:,}")
+    col3.metric("People Injured", f"{total_injured:,}")
+    col4.metric("Valid GPS Records", f"{gps_records:,}")
 
     st.divider()
 
-    # YEARLY ACCIDENT CHART
-
-    if year_col:
-
-        yearly = (
-            accident_data.groupby(year_col)
-            .size()
-            .reset_index(name="Accident Records")
-        )
-
-        yearly[year_col] = yearly[year_col].astype(str)
-
-        fig = px.bar(
-            yearly,
-            x=year_col,
-            y="Accident Records",
-            color="Accident Records",
-            text="Accident Records",
-            title="Year-wise Accident Comparison",
-            color_continuous_scale="Blues"
-        )
-
-        fig.update_traces(
-            textposition="outside"
-        )
-
-        show_chart(fig)
-
     left, right = st.columns(2)
 
-    # MONTHLY TREND
+    with left:
 
-    if month_col:
+        st.markdown("### Accidents by Year")
 
-        with left:
+        if year_col:
 
-            monthly = monthly_summary(
-                accident_data,
-                month_col
+            yearly = (
+                accident_data.groupby(year_col)
+                .size()
+                .reset_index(name="Accidents")
             )
-
-            if not monthly.empty:
-
-                fig = px.line(
-                    monthly,
-                    x="Month Name",
-                    y="Records",
-                    markers=True,
-                    title="Monthly Accident Trend"
-                )
-
-                fig.update_traces(
-                    line=dict(width=3),
-                    marker=dict(size=8)
-                )
-
-                show_chart(fig)
-
-    # AREA DISTRIBUTION
-
-    if area_col:
-
-        with right:
-
-            area = (
-                accident_data[area_col]
-                .fillna("Not Recorded")
-                .value_counts()
-                .rename_axis("Area")
-                .reset_index(name="Records")
-            )
-
-            fig = px.bar(
-                area,
-                x="Records",
-                y="Area",
-                orientation="h",
-                text="Records",
-                title="Accidents by Road Area"
-            )
-
-            show_chart(fig)
-
-    # ACCIDENT CAUSES
-
-    if cause_col:
-
-        causes = (
-            accident_data[cause_col]
-            .fillna("Not Recorded")
-            .value_counts()
-            .head(10)
-            .rename_axis("Cause")
-            .reset_index(name="Records")
-        )
-
-        fig = px.bar(
-            causes.sort_values("Records"),
-            x="Records",
-            y="Cause",
-            orientation="h",
-            text="Records",
-            title="Top 10 Recorded Accident Causes"
-        )
-
-        show_chart(fig)
-
-
-# ==================================================
-# 2. ACCIDENT ANALYTICS
-# ==================================================
-
-elif page == "Accident Analytics":
-
-    st.subheader("Detailed Accident Analytics")
-
-    left, right = st.columns(2)
-
-    # YEARLY DISTRIBUTION
-
-    if year_col:
-
-        yearly = (
-            accident_data.groupby(year_col)
-            .size()
-            .reset_index(name="Records")
-        )
-
-        with left:
 
             fig = px.bar(
                 yearly,
                 x=year_col,
-                y="Records",
-                text="Records",
-                title="Yearly Accident Distribution"
+                y="Accidents",
+                text="Accidents",
+                title="Year-wise Accident Distribution"
             )
 
             show_chart(fig)
 
-    # MONTHLY DISTRIBUTION
+        else:
+            st.info("Year information is unavailable.")
 
-    if month_col:
+    with right:
 
-        monthly = monthly_summary(
-            accident_data,
-            month_col
-        )
+        st.markdown("### Fatal vs Non-Fatal")
 
-        with right:
+        if fatal_col:
 
-            if not monthly.empty:
-
-                fig = px.bar(
-                    monthly,
-                    x="Month Name",
-                    y="Records",
-                    title="Monthly Accident Distribution"
-                )
-
-                show_chart(fig)
-
-    # ACCIDENT CAUSES
-
-    if cause_col:
-
-        causes = (
-            accident_data[cause_col]
-            .fillna("Not Recorded")
-            .value_counts()
-            .head(15)
-            .rename_axis("Cause")
-            .reset_index(name="Records")
-        )
-
-        fig = px.bar(
-            causes,
-            x="Records",
-            y="Cause",
-            orientation="h",
-            title="Accident Causes"
-        )
-
-        show_chart(fig)
-
-    # FATALITY DISTRIBUTION
-
-    if fatal_col:
-
-        fatal = (
-            accident_data[fatal_col]
-            .fillna("Not Recorded")
-            .astype(str)
-            .value_counts()
-            .rename_axis("Outcome")
-            .reset_index(name="Records")
-        )
-
-        fig = px.pie(
-            fatal,
-            names="Outcome",
-            values="Records",
-            hole=0.45,
-            title="Fatal and Non-Fatal Records"
-        )
-
-        show_chart(fig)
-
-    # AREA VS FATALITY
-
-    if area_col and fatal_col:
-
-        comparison = pd.crosstab(
-            accident_data[area_col].fillna("Not Recorded"),
-            accident_data[fatal_col].fillna("Not Recorded")
-        ).reset_index()
-
-        fig = px.bar(
-            comparison,
-            x=area_col,
-            y=[
-                col for col in comparison.columns
-                if col != area_col
-            ],
-            barmode="group",
-            title="Fatality Classification by Road Area"
-        )
-
-        show_chart(fig)
-
-    # STATISTICAL SUMMARY
-
-    with st.expander("View Statistical Summary"):
-
-        try:
-
-            summary = run_statistical_analysis(
-                accident_data
+            fatal_values = numeric_series(
+                accident_data, fatal_col
             )
 
-            st.json(
-                summary,
-                expanded=False
+            fatal_summary = pd.DataFrame({
+                "Category": ["Fatal", "Non-Fatal"],
+                "Records": [
+                    int((fatal_values == 1).sum()),
+                    int((fatal_values == 0).sum())
+                ]
+            })
+
+            fig = px.pie(
+                fatal_summary,
+                names="Category",
+                values="Records",
+                hole=0.45,
+                title="Accident Severity Distribution"
             )
 
-        except Exception as error:
+            show_chart(fig)
 
-            st.error(
-                f"Statistical analysis error: {error}"
-            )
+        else:
+            st.info("Fatality information is unavailable.")
+
+    st.divider()
+
+    st.markdown("### Key Project Findings")
+
+    st.write(
+        "This dashboard presents historical accident records "
+        "and supports evidence-based road safety planning."
+    )
+
+    st.caption(
+        "Recorded accident counts are not accident rates. "
+        "Traffic-volume data is not currently included."
+    )
 
 
 # ==================================================
-# 3. HOTSPOT EXPLORER
+# ACCIDENT ANALYTICS
+# ==================================================
+
+elif page == "Accident Analytics":
+
+    st.subheader("📈 Accident Statistical Analytics")
+
+    results = run_statistical_analysis(accident_data)
+
+    if isinstance(results, dict):
+
+        st.markdown("### Statistical Summary")
+
+        for key, value in results.items():
+
+            if isinstance(value, (int, float, str)):
+                st.write(f"**{key.replace('_', ' ').title()}:** {value}")
+
+    st.divider()
+
+    left, right = st.columns(2)
+
+    with left:
+
+        if month_col:
+
+            st.markdown("### Monthly Accident Pattern")
+
+            monthly = monthly_summary(
+                accident_data, month_col
+            )
+
+            fig = px.bar(
+                monthly,
+                x="Month Name",
+                y="Records",
+                text="Records",
+                title="Accidents by Month"
+            )
+
+            show_chart(fig)
+
+    with right:
+
+        if cause_col:
+
+            st.markdown("### Leading Accident Causes")
+
+            causes = (
+                accident_data[cause_col]
+                .fillna("Unknown")
+                .value_counts()
+                .head(10)
+                .reset_index()
+            )
+
+            causes.columns = ["Cause", "Records"]
+
+            fig = px.bar(
+                causes,
+                x="Records",
+                y="Cause",
+                orientation="h",
+                title="Top 10 Accident Causes"
+            )
+
+            fig.update_layout(
+                yaxis={"categoryorder": "total ascending"}
+            )
+
+            show_chart(fig)
+
+    st.divider()
+
+    if area_col:
+
+        st.markdown("### Accident Distribution by Area")
+
+        areas = (
+            accident_data[area_col]
+            .fillna("Unknown")
+            .value_counts()
+            .head(10)
+            .reset_index()
+        )
+
+        areas.columns = ["Area", "Records"]
+
+        fig = px.bar(
+            areas,
+            x="Area",
+            y="Records",
+            title="Top Accident Areas"
+        )
+
+        show_chart(fig)
+
+    st.markdown("### Detailed Statistical Results")
+
+    st.dataframe(
+        accident_data.describe(include="all").T,
+        use_container_width=True
+    )
+
+
+# ==================================================
+# HOTSPOT EXPLORER
 # ==================================================
 
 elif page == "Hotspot Explorer":
 
-    st.subheader("Geographical Hotspot Analysis")
+    st.subheader("📍 Geographic Accident Hotspots")
 
     if gps_data is None or gps_data.empty:
 
-        st.warning(
-            "GPS dataset is unavailable."
-        )
+        st.warning("GPS accident dataset is unavailable.")
 
     else:
 
-        st.metric(
-            "GPS Records Available",
-            f"{len(gps_data):,}"
+        lat_col = find_col(
+            gps_data, ["latitude", "lat"]
         )
 
-        try:
+        lon_col = find_col(
+            gps_data, ["longitude", "lon", "lng"]
+        )
 
-            hotspots = detect_hotspots(gps_data)
+        if lat_col is None or lon_col is None:
 
-            if hotspots is not None and not hotspots.empty:
+            st.error("Latitude or longitude columns not found.")
 
-                required_columns = [
-                    "latitude",
-                    "longitude",
-                    "accident_count"
-                ]
+        else:
 
-                if all(
-                    col in hotspots.columns
-                    for col in required_columns
-                ):
+            map_data = gps_data.copy()
 
-                    fig = px.scatter_map(
-                        hotspots,
-                        lat="latitude",
-                        lon="longitude",
-                        size="accident_count",
-                        color="accident_count",
-                        hover_data=[
-                            col for col in [
-                                "cluster",
-                                "accident_count"
-                            ]
-                            if col in hotspots.columns
-                        ],
-                        zoom=9,
-                        map_style="open-street-map",
-                        title="DBSCAN Accident Hotspot Clusters",
-                        color_continuous_scale="Reds"
-                    )
+            map_data[lat_col] = pd.to_numeric(
+                map_data[lat_col], errors="coerce"
+            )
 
-                    fig.update_layout(
-                        template="plotly_white",
-                        margin=dict(
-                            l=10,
-                            r=10,
-                            t=55,
-                            b=10
-                        )
-                    )
+            map_data[lon_col] = pd.to_numeric(
+                map_data[lon_col], errors="coerce"
+            )
 
-                    st.plotly_chart(
-                        fig,
-                        use_container_width=True
-                    )
+            map_data = map_data.dropna(
+                subset=[lat_col, lon_col]
+            )
 
-                    st.subheader(
-                        "Detected Hotspot Clusters"
-                    )
+            map_data = map_data[
+                map_data[lat_col].between(-90, 90)
+                & map_data[lon_col].between(-180, 180)
+            ]
 
-                    st.dataframe(
-                        hotspots,
-                        use_container_width=True,
-                        hide_index=True
-                    )
+            if map_data.empty:
 
-                else:
-
-                    st.warning(
-                        "Hotspot output is missing required "
-                        "latitude, longitude or accident_count columns."
-                    )
+                st.warning("No valid GPS coordinates found.")
 
             else:
 
-                st.info(
-                    "No clusters found with the current "
-                    "DBSCAN parameters."
+                st.metric(
+                    "Valid GPS Accident Records",
+                    f"{len(map_data):,}"
                 )
 
-        except Exception as error:
+                st.markdown("### Accident Location Map")
 
-            st.error(
-                f"Hotspot analysis error: {error}"
-            )
+                map_data["_Map_Size"] = 1
 
-        st.caption(
-            "Hotspots represent historical geographical "
-            "concentration, not future accident predictions."
-        )
+                fig = px.scatter_map(
+                    map_data,
+                    lat=lat_col,
+                    lon=lon_col,
+                    color=(
+                        find_col(map_data, ["fatal"])
+                        if find_col(map_data, ["fatal"])
+                        else None
+                    ),
+                    size="_Map_Size",
+                    size_max=9,
+                    zoom=10,
+                    map_style="open-street-map",
+                    title="Recorded Accident Locations in Multan"
+                )
+
+                show_chart(fig)
+
+                st.caption(
+                    "Each point represents a recorded accident "
+                    "with valid GPS coordinates."
+                )
+
+                st.divider()
+
+                st.markdown("### Hotspot Detection")
+
+                eps = st.slider(
+                    "Clustering distance (km)",
+                    min_value=0.1,
+                    max_value=2.0,
+                    value=0.5,
+                    step=0.1
+                )
+
+                min_samples = st.slider(
+                    "Minimum accidents per cluster",
+                    min_value=2,
+                    max_value=15,
+                    value=3
+                )
+
+                if st.button("Detect Geographic Hotspots"):
+
+                    with st.spinner("Detecting hotspots..."):
+
+                        try:
+
+                            hotspots = detect_hotspots(
+                                map_data,
+                                eps=eps,
+                                min_samples=min_samples
+                            )
+
+                            if hotspots is not None and not hotspots.empty:
+
+                                st.success(
+                                    f"{len(hotspots)} hotspot clusters identified."
+                                )
+
+                                st.dataframe(
+                                    hotspots,
+                                    use_container_width=True
+                                )
+
+                            else:
+
+                                st.info(
+                                    "No clusters detected with these settings. "
+                                    "Try adjusting the distance or minimum records."
+                                )
+
+                        except Exception as error:
+
+                            st.error(
+                                f"Hotspot detection error: {error}"
+                            )
 
 
 # ==================================================
-# 4. LOCATION PRIORITIZATION
+# LOCATION PRIORITIZATION
 # ==================================================
 
 elif page == "Location Prioritization":
 
-    st.subheader(
-        "Candidate Location Prioritization"
-    )
+    st.subheader("🎯 Candidate Location Prioritization")
 
     if candidate_data is None or candidate_data.empty:
 
         st.warning(
-            "Candidate locations dataset unavailable."
+            "Candidate location dataset is unavailable."
         )
 
     else:
 
+        st.write(
+            "Locations are ranked using historical accident "
+            "frequency, fatal records and year coverage."
+        )
+
         try:
 
-            priority = calculate_priority(
-                candidate_data
+            ranked_data = calculate_priority(
+                candidate_data.copy()
             )
 
-            if priority is not None and not priority.empty:
+            if ranked_data is None or ranked_data.empty:
 
-                score_col = find_col(
-                    priority,
-                    ["Priority_Score"]
+                st.warning("No priority results available.")
+
+            else:
+
+                st.markdown("### Priority Ranking")
+
+                st.dataframe(
+                    ranked_data,
+                    use_container_width=True
                 )
 
-                level_col = find_col(
-                    priority,
-                    ["Priority_Level"]
+                score_col = find_col(
+                    ranked_data, ["Priority_Score"]
                 )
 
                 rank_col = find_col(
-                    priority,
-                    ["rank"]
+                    ranked_data, ["rank"]
                 )
 
                 if score_col:
 
-                    top = priority.head(15).copy()
+                    chart_data = ranked_data.copy()
 
-                    if rank_col:
+                    label_col = (
+                        rank_col
+                        if rank_col
+                        else chart_data.columns[0]
+                    )
 
-                        top["Candidate"] = (
-                            "Location "
-                            + top[rank_col].astype(str)
-                        )
-
-                    else:
-
-                        top["Candidate"] = [
-                            f"Candidate {i + 1}"
-                            for i in range(len(top))
-                        ]
+                    chart_data[label_col] = (
+                        chart_data[label_col].astype(str)
+                    )
 
                     fig = px.bar(
-                        top.sort_values(score_col),
+                        chart_data.head(15),
                         x=score_col,
-                        y="Candidate",
-                        color=(
-                            level_col
-                            if level_col
-                            else score_col
-                        ),
+                        y=label_col,
                         orientation="h",
-                        title="Top 15 Priority Locations"
+                        title="Top 15 Priority Locations",
+                        text=score_col
+                    )
+
+                    fig.update_layout(
+                        yaxis={"categoryorder": "total ascending"}
                     )
 
                     show_chart(fig)
 
-                st.subheader(
-                    "Priority Ranking Table"
-                )
-
-                st.dataframe(
-                    priority,
-                    use_container_width=True,
-                    hide_index=True
-                )
-
-                st.write(
-                    "Priority Scoring Methodology"
-                )
-
-                st.json(
-                    explain_priority()
-                )
+                st.markdown("### How Priority is Calculated")
 
                 st.info(
-                    "Priority score is a historical planning "
-                    "indicator, not a probability of a future "
-                    "accident. Locations require field inspection."
+                    "Priority Score = 50% accident count "
+                    "+ 30% fatal accident count "
+                    "+ 20% year coverage."
                 )
 
-            else:
-
-                st.warning(
-                    "No priority results could be generated."
+                st.caption(
+                    "Priority score is a historical planning indicator, "
+                    "not a prediction of future accidents."
                 )
+
+                with st.expander("Understand the Priority Method"):
+
+                    st.write(explain_priority())
 
         except Exception as error:
 
             st.error(
-                f"Location prioritization error: {error}"
-            )
-
+                f"Priority calculation error: {error}"
+    )
 
 # ==================================================
-# 5. AI ASSISTANT
+# AI ASSISTANT
 # ==================================================
 
 elif page == "AI Assistant":
 
-    st.subheader(
-        "RoadGuard Data Assistant"
-    )
+    st.subheader("🤖 RoadGuard AI Assistant")
 
     st.write(
-        "Ask questions about accident records, causes, "
-        "trends, GPS data and candidate locations."
+        "Ask questions about the historical Multan road "
+        "accident dataset, accident patterns and candidate locations."
     )
 
-    examples = [
-        "Which year has the most recorded accidents?",
-        "What is the most common accident cause?",
-        "Which road area has the most records?",
-        "How many fatal records are in the dataset?",
-        "Which candidate location has the highest priority?"
-    ]
-
-    selected = st.selectbox(
-        "Try a sample question",
-        ["Write my own question"] + examples
+    st.info(
+        "The current assistant uses local, data-grounded "
+        "question-answering logic. It does not use an external LLM API."
     )
 
-    question = st.text_area(
-        "Enter your question",
-        value=(
-            ""
-            if selected == "Write my own question"
-            else selected
-        )
+    question = st.text_input(
+        "Ask your question",
+        placeholder="Which year recorded the most accidents?"
     )
 
-    if st.button(
-        "Analyse Question",
-        type="primary"
-    ):
+    if st.button("Get Answer"):
 
-        if question.strip():
+        if not question.strip():
 
-            with st.spinner(
-                "Analysing project data..."
-            ):
+            st.warning("Please enter a question first.")
+
+        else:
+
+            with st.spinner("Analysing project data..."):
 
                 try:
 
@@ -911,3 +818,140 @@ elif page == "AI Assistant":
                         accident_data,
                         gps_data,
                         candidate_data
+                    )
+
+                    st.markdown("### Answer")
+
+                    st.write(response)
+
+                except Exception as error:
+
+                    st.error(
+                        f"Assistant error: {error}"
+                    )
+
+
+# ==================================================
+# REPORTS
+# ==================================================
+
+elif page == "Reports":
+
+    st.subheader("📄 Project Reports")
+
+    st.write(
+        "Generate a report using the available accident, "
+        "GPS and candidate-location datasets."
+    )
+
+    if st.button("Generate Project Report"):
+
+        with st.spinner("Generating report..."):
+
+            try:
+
+                report = generate_report(
+                    accident_data,
+                    gps_data,
+                    candidate_data
+                )
+
+                if isinstance(report, bytes):
+
+                    st.download_button(
+                        "Download Report",
+                        data=report,
+                        file_name="RoadGuard_AI_Report",
+                        mime="application/octet-stream"
+                    )
+
+                elif isinstance(report, str):
+
+                    st.download_button(
+                        "Download Report",
+                        data=report,
+                        file_name="RoadGuard_AI_Report.txt",
+                        mime="text/plain"
+                    )
+
+                else:
+
+                    st.write(report)
+
+            except Exception as error:
+
+                st.error(
+                    f"Report generation error: {error}"
+                )
+
+
+# ==================================================
+# ABOUT PROJECT
+# ==================================================
+
+elif page == "About":
+
+    st.subheader("ℹ️ About RoadGuard AI")
+
+    st.markdown("""
+    ### Intelligent Road Safety Analytics and Decision-Support System
+
+    **RoadGuard AI** is a data-driven road safety analytics
+    prototype developed for Multan, Pakistan.
+
+    ### Study Scope
+
+    - Study period: 2023–2025
+    - Total recorded accident records: 762
+    - Records with valid GPS coordinates: 743
+    - Candidate locations identified: 26
+
+    ### Main Capabilities
+
+    1. Historical accident data analysis
+    2. Interactive statistical charts
+    3. Geographic accident visualization
+    4. Hotspot detection using clustering
+    5. Candidate location prioritization
+    6. Data-grounded AI assistant
+    7. Project report generation
+
+    ### Decision-Support Process
+
+    **Accident Data → Visual Insights → Location Priority → Recommended Action**
+
+    ### Intended Users
+
+    - Traffic Police
+    - Motorway Police
+    - Local Government
+    - Road Safety Authorities
+
+    ### Important Limitation
+
+    This prototype analyzes historical recorded data.
+    It does not currently provide real-time accident detection,
+    emergency dispatch or validated future accident prediction.
+
+    Priority scores are intended to support investigation
+    and planning, not replace professional decisions.
+    """)
+
+
+# ==================================================
+# FOOTER
+# ==================================================
+
+st.divider()
+
+st.markdown(
+    """
+    <div style="text-align:center; padding:12px;">
+        <b>ROADGUARD AI</b><br>
+        <span>Data-Driven Road Safety Decision Support</span><br>
+        <span>Multan, Pakistan | 2023–2025</span>
+    </div>
+    """,
+    unsafe_allow_html=True
+                    )
+                        
