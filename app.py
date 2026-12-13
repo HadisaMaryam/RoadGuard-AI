@@ -4,15 +4,17 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 
-from modules.data_processing import load_data, get_data_summary
+from modules.data_processing import load_data
 from modules.statistical_analysis import run_statistical_analysis
-from modules.hotspot_detection import detect_hotspots, find_gps_columns
+from modules.hotspot_detection import detect_hotspots
 from modules.risk_engine import calculate_priority, explain_priority
 from modules.ai_assistant import answer_question
 from modules.report_generator import generate_report
 
 
-# ---------------- PAGE CONFIG ----------------
+# ==================================================
+# PAGE CONFIGURATION
+# ==================================================
 
 st.set_page_config(
     page_title="RoadGuard AI",
@@ -21,24 +23,23 @@ st.set_page_config(
 )
 
 
-# ---------------- DESIGN ----------------
+# ==================================================
+# CUSTOM DESIGN
+# ==================================================
 
 st.markdown("""
 <style>
 .stApp {
     background-color: #f3f6fa;
-    color: #172b4d !important;
-}
-
-.stApp p,
-.stApp span,
-.stApp label,
-.stApp li {
-    color: #243b53;
+    color: #172b4d;
 }
 
 h1, h2, h3, h4 {
     color: #102a43 !important;
+}
+
+.stApp p, .stApp li, .stApp label {
+    color: #243b53;
 }
 
 [data-testid="stSidebar"] {
@@ -56,16 +57,14 @@ h1, h2, h3, h4 {
 
 .hero {
     background: linear-gradient(120deg, #102a43, #176b87);
-    padding: 30px;
-    border-radius: 18px;
-    color: white !important;
+    padding: 28px;
+    border-radius: 16px;
     margin-bottom: 22px;
 }
 
 .hero h1 {
     color: white !important;
-    font-size: 35px;
-    margin-bottom: 5px;
+    font-size: 34px;
 }
 
 .hero p {
@@ -76,13 +75,8 @@ h1, h2, h3, h4 {
 div[data-testid="stMetric"] {
     background: white;
     padding: 16px;
-    border-radius: 13px;
+    border-radius: 12px;
     border: 1px solid #d5e0eb;
-    box-shadow: 0 3px 10px rgba(0,0,0,0.04);
-}
-
-div[data-testid="stMetric"] label {
-    color: #475569 !important;
 }
 
 div[data-testid="stMetricValue"] {
@@ -91,8 +85,8 @@ div[data-testid="stMetricValue"] {
 
 .stTextInput input,
 .stTextArea textarea {
-    color: #172b4d !important;
     background-color: white !important;
+    color: #172b4d !important;
 }
 
 .stButton button {
@@ -101,15 +95,13 @@ div[data-testid="stMetricValue"] {
     border-radius: 8px;
 }
 
-[data-testid="stDataFrame"] {
-    background-color: white;
-}
-
 </style>
 """, unsafe_allow_html=True)
 
 
-# ---------------- DATA LOADING ----------------
+# ==================================================
+# DATA LOADING
+# ==================================================
 
 @st.cache_data
 def load_csv(path):
@@ -123,20 +115,25 @@ gps_data = load_csv("data/gps_accidents.csv")
 candidate_data = load_csv("data/candidate_locations.csv")
 
 
-# ---------------- HELPERS ----------------
+# ==================================================
+# HELPER FUNCTIONS
+# ==================================================
 
 def find_col(data, possible_names):
 
     if data is None:
         return None
 
-    def normalize(name):
+    def normalize(value):
         return (
-            str(name)
+            str(value)
             .strip()
             .lower()
             .replace("_", "")
             .replace(" ", "")
+            .replace("(", "")
+            .replace(")", "")
+            .replace("/", "")
         )
 
     columns = {
@@ -153,22 +150,23 @@ def find_col(data, possible_names):
     return None
 
 
-def to_numeric(data, column):
+def numeric_series(data, column):
 
-    if column:
-        return pd.to_numeric(
-            data[column],
-            errors="coerce"
-        )
+    if column is None:
+        return pd.Series(dtype=float)
 
-    return pd.Series(dtype=float)
+    return pd.to_numeric(
+        data[column],
+        errors="coerce"
+    )
 
 
 def chart_layout(fig):
 
     fig.update_layout(
         template="plotly_white",
-        margin=dict(l=15, r=15, t=55, b=15),
+        paper_bgcolor="white",
+        plot_bgcolor="white",
         font=dict(
             color="#243b53",
             size=12
@@ -177,8 +175,12 @@ def chart_layout(fig):
             color="#102a43",
             size=19
         ),
-        paper_bgcolor="white",
-        plot_bgcolor="white"
+        margin=dict(
+            l=15,
+            r=15,
+            t=55,
+            b=15
+        )
     )
 
     return fig
@@ -186,18 +188,25 @@ def chart_layout(fig):
 
 def monthly_summary(data, month_col):
 
-    months = pd.to_numeric(
-        data[month_col],
+    valid = data.copy()
+
+    valid["_Month_Number"] = pd.to_numeric(
+        valid[month_col],
         errors="coerce"
     )
 
-    valid = data.loc[
-        months.between(1, 12)
+    valid = valid[
+        valid["_Month_Number"].between(1, 12)
     ].copy()
 
-    valid["_Month_Number"] = months[
-        months.between(1, 12)
-    ].astype(int)
+    if valid.empty:
+        return pd.DataFrame(
+            columns=["Month", "Records", "Month Name"]
+        )
+
+    valid["_Month_Number"] = (
+        valid["_Month_Number"].astype(int)
+    )
 
     monthly = (
         valid.groupby("_Month_Number")
@@ -220,7 +229,17 @@ def monthly_summary(data, month_col):
     return monthly
 
 
-# ---------------- SIDEBAR ----------------
+def show_chart(fig):
+
+    st.plotly_chart(
+        chart_layout(fig),
+        use_container_width=True
+    )
+
+
+# ==================================================
+# SIDEBAR NAVIGATION
+# ==================================================
 
 st.sidebar.title("🚦 ROADGUARD AI")
 st.sidebar.caption("Road Safety Intelligence Platform")
@@ -244,7 +263,9 @@ st.sidebar.caption("Multan, Pakistan")
 st.sidebar.caption("Historical Study: 2023–2025")
 
 
-# ---------------- HEADER ----------------
+# ==================================================
+# HEADER
+# ==================================================
 
 st.markdown("""
 <div class="hero">
@@ -256,7 +277,9 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 
-# ---------------- DATA CHECK ----------------
+# ==================================================
+# DATA VALIDATION
+# ==================================================
 
 if accident_data is None or accident_data.empty:
 
@@ -268,12 +291,29 @@ if accident_data is None or accident_data.empty:
     st.stop()
 
 
-# ---------------- COMMON COLUMNS ----------------
+# ==================================================
+# COMMON DATA COLUMNS
+# ==================================================
 
-year_col = find_col(accident_data, ["Year"])
-month_col = find_col(accident_data, ["Month"])
-cause_col = find_col(accident_data, ["Cause"])
-area_col = find_col(accident_data, ["Area"])
+year_col = find_col(
+    accident_data,
+    ["Year"]
+)
+
+month_col = find_col(
+    accident_data,
+    ["Month"]
+)
+
+cause_col = find_col(
+    accident_data,
+    ["Cause"]
+)
+
+area_col = find_col(
+    accident_data,
+    ["Area"]
+)
 
 fatal_col = find_col(
     accident_data,
@@ -289,7 +329,7 @@ if page == "Overview Dashboard":
 
     st.subheader("Road Safety Overview")
 
-    total = len(accident_data)
+    total_records = len(accident_data)
 
     fatal_count = 0
 
@@ -297,7 +337,7 @@ if page == "Overview Dashboard":
 
         fatal_count = int(
             (
-                to_numeric(
+                numeric_series(
                     accident_data,
                     fatal_col
                 ) == 1
@@ -316,26 +356,24 @@ if page == "Overview Dashboard":
         else 0
     )
 
-    # KPI CARDS
+    col1, col2, col3, col4 = st.columns(4)
 
-    c1, c2, c3, c4 = st.columns(4)
-
-    c1.metric(
+    col1.metric(
         "Total Accident Records",
-        f"{total:,}"
+        f"{total_records:,}"
     )
 
-    c2.metric(
+    col2.metric(
         "Fatal Records",
         f"{fatal_count:,}"
     )
 
-    c3.metric(
-        "Valid GPS Dataset Rows",
+    col3.metric(
+        "Valid GPS Records",
         f"{gps_count:,}"
     )
 
-    c4.metric(
+    col4.metric(
         "Candidate Locations",
         f"{candidate_count:,}"
     )
@@ -347,7 +385,7 @@ if page == "Overview Dashboard":
 
     st.divider()
 
-    # YEARLY CHART
+    # YEARLY ACCIDENT CHART
 
     if year_col:
 
@@ -364,19 +402,16 @@ if page == "Overview Dashboard":
             x=year_col,
             y="Accident Records",
             color="Accident Records",
-            color_continuous_scale="Blues",
             text="Accident Records",
-            title="Year-wise Accident Comparison"
+            title="Year-wise Accident Comparison",
+            color_continuous_scale="Blues"
         )
 
         fig.update_traces(
             textposition="outside"
         )
 
-        st.plotly_chart(
-            chart_layout(fig),
-            use_container_width=True
-        )
+        show_chart(fig)
 
     left, right = st.columns(2)
 
@@ -391,23 +426,22 @@ if page == "Overview Dashboard":
                 month_col
             )
 
-            fig = px.line(
-                monthly,
-                x="Month Name",
-                y="Records",
-                markers=True,
-                title="Monthly Accident Trend"
-            )
+            if not monthly.empty:
 
-            fig.update_traces(
-                line=dict(width=3),
-                marker=dict(size=8)
-            )
+                fig = px.line(
+                    monthly,
+                    x="Month Name",
+                    y="Records",
+                    markers=True,
+                    title="Monthly Accident Trend"
+                )
 
-            st.plotly_chart(
-                chart_layout(fig),
-                use_container_width=True
-            )
+                fig.update_traces(
+                    line=dict(width=3),
+                    marker=dict(size=8)
+                )
+
+                show_chart(fig)
 
     # AREA DISTRIBUTION
 
@@ -432,16 +466,9 @@ if page == "Overview Dashboard":
                 title="Accidents by Road Area"
             )
 
-            fig.update_traces(
-                textposition="outside"
-            )
+            show_chart(fig)
 
-            st.plotly_chart(
-                chart_layout(fig),
-                use_container_width=True
-            )
-
-    # CAUSE DISTRIBUTION
+    # ACCIDENT CAUSES
 
     if cause_col:
 
@@ -463,10 +490,7 @@ if page == "Overview Dashboard":
             title="Top 10 Recorded Accident Causes"
         )
 
-        st.plotly_chart(
-            chart_layout(fig),
-            use_container_width=True
-        )
+        show_chart(fig)
 
 
 # ==================================================
@@ -479,7 +503,7 @@ elif page == "Accident Analytics":
 
     left, right = st.columns(2)
 
-    # YEAR
+    # YEARLY DISTRIBUTION
 
     if year_col:
 
@@ -499,12 +523,9 @@ elif page == "Accident Analytics":
                 title="Yearly Accident Distribution"
             )
 
-            st.plotly_chart(
-                chart_layout(fig),
-                use_container_width=True
-            )
+            show_chart(fig)
 
-    # MONTH
+    # MONTHLY DISTRIBUTION
 
     if month_col:
 
@@ -515,19 +536,18 @@ elif page == "Accident Analytics":
 
         with right:
 
-            fig = px.bar(
-                monthly,
-                x="Month Name",
-                y="Records",
-                title="Monthly Accident Distribution"
-            )
+            if not monthly.empty:
 
-            st.plotly_chart(
-                chart_layout(fig),
-                use_container_width=True
-            )
+                fig = px.bar(
+                    monthly,
+                    x="Month Name",
+                    y="Records",
+                    title="Monthly Accident Distribution"
+                )
 
-    # CAUSES
+                show_chart(fig)
+
+    # ACCIDENT CAUSES
 
     if cause_col:
 
@@ -548,10 +568,7 @@ elif page == "Accident Analytics":
             title="Accident Causes"
         )
 
-        st.plotly_chart(
-            chart_layout(fig),
-            use_container_width=True
-        )
+        show_chart(fig)
 
     # FATALITY DISTRIBUTION
 
@@ -574,10 +591,7 @@ elif page == "Accident Analytics":
             title="Fatal and Non-Fatal Records"
         )
 
-        st.plotly_chart(
-            chart_layout(fig),
-            use_container_width=True
-        )
+        show_chart(fig)
 
     # AREA VS FATALITY
 
@@ -599,19 +613,28 @@ elif page == "Accident Analytics":
             title="Fatality Classification by Road Area"
         )
 
-        st.plotly_chart(
-            chart_layout(fig),
-            use_container_width=True
-        )
+        show_chart(fig)
 
     # STATISTICAL SUMMARY
 
     with st.expander("View Statistical Summary"):
 
-        st.json(
-            run_statistical_analysis(accident_data),
-            expanded=False
-        )
+        try:
+
+            summary = run_statistical_analysis(
+                accident_data
+            )
+
+            st.json(
+                summary,
+                expanded=False
+            )
+
+        except Exception as error:
+
+            st.error(
+                f"Statistical analysis error: {error}"
+            )
 
 
 # ==================================================
@@ -641,51 +664,67 @@ elif page == "Hotspot Explorer":
 
             if hotspots is not None and not hotspots.empty:
 
-                fig = px.scatter_map(
-                    hotspots,
-                    lat="latitude",
-                    lon="longitude",
-                    size="accident_count",
-                    color="accident_count",
-                    hover_data=[
-                        "cluster",
-                        "accident_count"
-                    ],
-                    zoom=8,
-                    map_style="open-street-map",
-                    title="DBSCAN Accident Hotspot Clusters",
-                    color_continuous_scale="Reds"
-                )
+                required_columns = [
+                    "latitude",
+                    "longitude",
+                    "accident_count"
+                ]
 
-                fig.update_layout(
-                    template="plotly_white",
-                    font=dict(color="#1e293b"),
-                    title_font=dict(
-                        color="#102a43",
-                        size=20
-                    ),
-                    margin=dict(
-                        l=10,
-                        r=10,
-                        t=55,
-                        b=10
+                if all(
+                    col in hotspots.columns
+                    for col in required_columns
+                ):
+
+                    fig = px.scatter_map(
+                        hotspots,
+                        lat="latitude",
+                        lon="longitude",
+                        size="accident_count",
+                        color="accident_count",
+                        hover_data=[
+                            col for col in [
+                                "cluster",
+                                "accident_count"
+                            ]
+                            if col in hotspots.columns
+                        ],
+                        zoom=9,
+                        map_style="open-street-map",
+                        title="DBSCAN Accident Hotspot Clusters",
+                        color_continuous_scale="Reds"
                     )
-                )
 
-                # DISPLAY MAP
+                    fig.update_layout(
+                        template="plotly_white",
+                        margin=dict(
+                            l=10,
+                            r=10,
+                            t=55,
+                            b=10
+                        )
+                    )
 
-                st.plotly_chart(
-                    fig,
-                    use_container_width=True
-                )
+                    st.plotly_chart(
+                        fig,
+                        use_container_width=True
+                    )
 
-                st.subheader("Detected Hotspot Clusters")
+                    st.subheader(
+                        "Detected Hotspot Clusters"
+                    )
 
-                st.dataframe(
-                    hotspots,
-                    use_container_width=True,
-                    hide_index=True
-                )
+                    st.dataframe(
+                        hotspots,
+                        use_container_width=True,
+                        hide_index=True
+                    )
+
+                else:
+
+                    st.warning(
+                        "Hotspot output is missing required "
+                        "latitude, longitude or accident_count columns."
+                    )
 
             else:
 
@@ -712,7 +751,9 @@ elif page == "Hotspot Explorer":
 
 elif page == "Location Prioritization":
 
-    st.subheader("Candidate Location Prioritization")
+    st.subheader(
+        "Candidate Location Prioritization"
+    )
 
     if candidate_data is None or candidate_data.empty:
 
@@ -722,85 +763,96 @@ elif page == "Location Prioritization":
 
     else:
 
-        priority = calculate_priority(
-            candidate_data
-        )
+        try:
 
-        if priority is not None and not priority.empty:
-
-            score_col = find_col(
-                priority,
-                ["Priority_Score"]
+            priority = calculate_priority(
+                candidate_data
             )
 
-            level_col = find_col(
-                priority,
-                ["Priority_Level"]
-            )
+            if priority is not None and not priority.empty:
 
-            if score_col:
+                score_col = find_col(
+                    priority,
+                    ["Priority_Score"]
+                )
 
-                top = priority.head(15).copy()
+                level_col = find_col(
+                    priority,
+                    ["Priority_Level"]
+                )
 
                 rank_col = find_col(
-                    top,
+                    priority,
                     ["rank"]
                 )
 
-                if rank_col:
+                if score_col:
 
-                    top["Candidate"] = (
-                        "Location "
-                        + top[rank_col].astype(str)
+                    top = priority.head(15).copy()
+
+                    if rank_col:
+
+                        top["Candidate"] = (
+                            "Location "
+                            + top[rank_col].astype(str)
+                        )
+
+                    else:
+
+                        top["Candidate"] = [
+                            f"Candidate {i + 1}"
+                            for i in range(len(top))
+                        ]
+
+                    fig = px.bar(
+                        top.sort_values(score_col),
+                        x=score_col,
+                        y="Candidate",
+                        color=(
+                            level_col
+                            if level_col
+                            else score_col
+                        ),
+                        orientation="h",
+                        title="Top 15 Priority Locations"
                     )
 
-                else:
+                    show_chart(fig)
 
-                    top["Candidate"] = [
-                        f"Candidate {i+1}"
-                        for i in range(len(top))
-                    ]
-
-                fig = px.bar(
-                    top.sort_values(score_col),
-                    x=score_col,
-                    y="Candidate",
-                    color=(
-                        level_col
-                        if level_col
-                        else score_col
-                    ),
-                    orientation="h",
-                    title="Top 15 Priority Locations"
+                st.subheader(
+                    "Priority Ranking Table"
                 )
 
-                st.plotly_chart(
-                    chart_layout(fig),
-                    use_container_width=True
+                st.dataframe(
+                    priority,
+                    use_container_width=True,
+                    hide_index=True
                 )
 
-            st.subheader(
-                "Priority Ranking Table"
-            )
+                st.write(
+                    "Priority Scoring Methodology"
+                )
 
-            st.dataframe(
-                priority,
-                use_container_width=True,
-                hide_index=True
-            )
+                st.json(
+                    explain_priority()
+                )
 
-            st.write(
-                "Priority scoring methodology"
-            )
+                st.info(
+                    "Priority score is a historical planning "
+                    "indicator, not a probability of a future "
+                    "accident. Locations require field inspection."
+                )
 
-            st.json(
-                explain_priority()
-            )
+            else:
 
-            st.info(
-                "Priority score is a historical planning indicator, "
-                "not a probability of a future accident. "
-                "Locations require field inspection."
+                st.warning(
+                    "No priority results could be generated."
+                )
+
+        except Exception as error:
+
+            st.error(
+                f"Location prioritization error: {error}"
             )
 
 
@@ -810,7 +862,9 @@ elif page == "Location Prioritization":
 
 elif page == "AI Assistant":
 
-    st.subheader("RoadGuard Data Assistant")
+    st.subheader(
+        "RoadGuard Data Assistant"
+    )
 
     st.write(
         "Ask questions about accident records, causes, "
@@ -850,78 +904,10 @@ elif page == "AI Assistant":
                 "Analysing project data..."
             ):
 
-                response = answer_question(
-                    question,
-                    accident_data,
-                    gps_data,
-                    candidate_data
-                )
+                try:
 
-            st.markdown(
-                "### RoadGuard Response"
-            )
-
-            st.success(response)
-
-        else:
-
-            st.warning(
-                "Please enter a question."
-            )
-
-    st.caption(
-        "Answers are based on available project data. "
-        "This version does not claim external generative AI integration."
-    )
-
-
-# ==================================================
-# 6. REPORTS
-# ==================================================
-
-elif page == "Reports":
-
-    st.subheader("Download Project Reports")
-
-    try:
-
-        report = generate_report(
-            accident_data,
-            gps_data,
-            candidate_data
-        )
-
-        st.download_button(
-            "Download Road Safety Report",
-            report,
-            "RoadGuard_AI_Report.txt",
-            "text/plain"
-        )
-
-    except Exception as error:
-
-        st.error(
-            f"Report generation error: {error}"
-        )
-
-    st.download_button(
-        "Download Accident Dataset",
-        accident_data.to_csv(
-            index=False
-        ).encode("utf-8"),
-        "RoadGuard_Accident_Data.csv",
-        "text/csv"
-    )
-
-
-# ==================================================
-# 7. ABOUT
-# ==================================================
-
-elif page == "About":
-
-    st.subheader("About RoadGuard AI")
-
-    st.markdown("""
-    **RoadGuard AI** is a road-safety decision-support
-    prototype devel
+                    response = answer_question(
+                        question,
+                        accident_data,
+                        gps_data,
+                        candidate_data
