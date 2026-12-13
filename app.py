@@ -79,18 +79,20 @@ def find_col(data, possible_names):
     if data is None:
         return None
 
+    def normalize(name):
+        return str(name).strip().lower().replace("_", "").replace(" ", "")
+
     columns = {
-        str(col).strip().lower(): col
+        normalize(col): col
         for col in data.columns
     }
 
     for name in possible_names:
-        if name.lower() in columns:
-            return columns[name.lower()]
+        key = normalize(name)
+        if key in columns:
+            return columns[key]
 
     return None
-
-
 def to_numeric(data, column):
     if column:
         return pd.to_numeric(data[column], errors="coerce")
