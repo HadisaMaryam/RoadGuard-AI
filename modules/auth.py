@@ -2,16 +2,49 @@
 import streamlit as st
 from modules.database import get_supabase_client
 
-st.title("RoadGuard AI — Database Connection Test")
 
-try:
-    supabase = get_supabase_client()
-    response = supabase.table("accident_registry").select("id").limit(1).execute()
+def officer_login():
+    st.subheader("Traffic Police Officer Login")
 
-    st.success("Supabase connection successful!")
-    st.write("Database is reachable.")
-    st.write("Records found:", len(response.data))
+    email = st.text_input("Officer Email", key="officer_email")
+    password = st.text_input(
+        "Password",
+        type="password",
+        key="officer_password"
+    )
 
-except Exception as e:
-    st.error("Database connection failed.")
-    st.code(str(e))
+    if st.button("Login", key="officer_login_button"):
+        if not email or not password:
+            st.warning("Please enter email and password.")
+            return
+
+        try:
+            supabase = get_supabase_client()
+            response = supabase.auth.sign_in_with_password({
+                "email": email,
+                "password": password
+            })
+
+            st.session_state["officer_logged_in"] = True
+            st.session_state["officer_email"] = email
+            st.session_state["supabase_access_token"] = (
+                response.session.access_token
+            )
+            st.session_state["supabase_refresh_token"] = (
+                response.session.refresh_token
+            )
+
+            st.success("Login successful!")
+            st.rerun()
+
+        except Exception:
+            st.error("Login failed. Check your email and password.")
+
+
+def officer_logout():
+    if st.button("Logout"):
+        st.session_state["officer_logged_in"] = False
+        st.session_state.pop("supabase_access_token", None)
+        st.session_state.pop("supabase_refresh_token", None)
+        st.rerun()
+
