@@ -1054,7 +1054,7 @@ elif page == "Hotspot Explorer":
 # ==================================================
 # LOCATION PRIORITIZATION
 # ==================================================
-
+"Accident Prediction",
 elif page == "Location Prioritization":
 
     st.subheader("🎯 Candidate Location Prioritization")
