@@ -10,6 +10,7 @@ from modules.hotspot_detection import detect_hotspots
 from modules.risk_engine import calculate_priority, explain_priority
 from modules.ai_assistant import answer_question
 from modules.report_generator import generate_report
+from modules.auth import officer_login, officer_logout
 
 
 # ==================================================
@@ -99,13 +100,50 @@ div[data-testid="stMetricValue"] {
 
 
 # ==================================================
+# OFFICER AUTHENTICATION
+# ==================================================
+
+if not st.session_state.get("officer_logged_in", False):
+
+    st.markdown("""
+    <div class="hero">
+        <h1>ROADGUARD AI</h1>
+        <p>Traffic Police Officer Authentication</p>
+        <p>Secure Road Safety Intelligence Platform</p>
+    </div>
+    """, unsafe_allow_html=True)
+
+    officer_login()
+    st.stop()
+
+
+# Logged-in officer information and logout button
+
+with st.sidebar:
+
+    st.title("🚦 ROADGUARD AI")
+    st.caption("Road Safety Intelligence Platform")
+
+    st.divider()
+
+    st.write("**Officer Account**")
+    st.caption(st.session_state.get("officer_email", ""))
+
+    officer_logout()
+
+    st.divider()
+
+
+# ==================================================
 # DATA LOADING
 # ==================================================
 
 @st.cache_data
 def load_csv(path):
+
     if os.path.exists(path):
         return load_data(path)
+
     return None
 
 
@@ -124,6 +162,7 @@ def find_col(data, possible_names):
         return None
 
     def normalize(value):
+
         return (
             str(value)
             .strip()
@@ -141,6 +180,7 @@ def find_col(data, possible_names):
     }
 
     for name in possible_names:
+
         key = normalize(name)
 
         if key in columns:
@@ -199,6 +239,7 @@ def monthly_summary(data, month_col):
     ].copy()
 
     if valid.empty:
+
         return pd.DataFrame(
             columns=["Month", "Records", "Month Name"]
         )
@@ -240,9 +281,8 @@ def show_chart(fig):
 # SIDEBAR NAVIGATION
 # ==================================================
 
-st.sidebar.title("🚦 ROADGUARD AI")
-st.sidebar.caption("Road Safety Intelligence Platform")
-st.sidebar.divider()
+st.sidebar.caption("Multan, Pakistan")
+st.sidebar.caption("Historical Study: 2023–2025")
 
 page = st.sidebar.radio(
     "MAIN MENU",
@@ -256,10 +296,6 @@ page = st.sidebar.radio(
         "About"
     ]
 )
-
-st.sidebar.divider()
-st.sidebar.caption("Multan, Pakistan")
-st.sidebar.caption("Historical Study: 2023–2025")
 
 
 # ==================================================
@@ -304,6 +340,7 @@ fatal_col = find_col(
     ["Fatal (1/0)", "Fatal"]
 )
 
+
 # ==================================================
 # OVERVIEW DASHBOARD
 # ==================================================
@@ -321,12 +358,14 @@ if page == "Overview Dashboard":
     injured_col = find_col(accident_data, ["Injured"])
 
     if deaths_col:
+
         total_deaths = int(
             numeric_series(accident_data, deaths_col)
             .fillna(0).sum()
         )
 
     if injured_col:
+
         total_injured = int(
             numeric_series(accident_data, injured_col)
             .fillna(0).sum()
@@ -335,6 +374,7 @@ if page == "Overview Dashboard":
     fatal_records = 0
 
     if fatal_col:
+
         fatal_values = numeric_series(
             accident_data, fatal_col
         )
@@ -383,6 +423,7 @@ if page == "Overview Dashboard":
             show_chart(fig)
 
         else:
+
             st.info("Year information is unavailable.")
 
     with right:
@@ -414,6 +455,7 @@ if page == "Overview Dashboard":
             show_chart(fig)
 
         else:
+
             st.info("Fatality information is unavailable.")
 
     st.divider()
@@ -448,7 +490,10 @@ elif page == "Accident Analytics":
         for key, value in results.items():
 
             if isinstance(value, (int, float, str)):
-                st.write(f"**{key.replace('_', ' ').title()}:** {value}")
+
+                st.write(
+                    f"**{key.replace('_', ' ').title()}:** {value}"
+                )
 
     st.divider()
 
@@ -776,7 +821,8 @@ elif page == "Location Prioritization":
 
             st.error(
                 f"Priority calculation error: {error}"
-    )
+            )
+
 
 # ==================================================
 # AI ASSISTANT
@@ -953,5 +999,4 @@ st.markdown(
     </div>
     """,
     unsafe_allow_html=True
-                    )
-                        
+)
