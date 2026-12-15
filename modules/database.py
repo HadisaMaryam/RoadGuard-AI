@@ -4,33 +4,57 @@ from supabase import create_client
 
 
 def get_supabase_client():
-    """Create a fresh Supabase client."""
     url = st.secrets["SUPABASE_URL"]
     key = st.secrets["SUPABASE_KEY"]
-
     return create_client(url, key)
 
 
 def get_authenticated_client():
-    """Create a client authenticated as the logged-in officer."""
-    access_token = st.session_state.get("supabase_access_token")
-    refresh_token = st.session_state.get("supabase_refresh_token")
+    access_token = st.session_state.get(
+        "supabase_access_token"
+    )
+    refresh_token = st.session_state.get(
+        "supabase_refresh_token"
+    )
 
-    if not access_token or not refresh_token:
-        raise Exception("Please log in first.")
+    if not access_token:
+        raise Exception(
+            "Access token missing. Please logout and login again."
+        )
+
+    if not refresh_token:
+        raise Exception(
+            "Refresh token missing. Please logout and login again."
+        )
 
     supabase = get_supabase_client()
 
-    supabase.auth.set_session(
-        access_token,
-        refresh_token
-    )
+    try:
+        response = supabase.auth.set_session(
+            access_token,
+            refresh_token
+        )
 
-    return supabase
+        # Save refreshed tokens if Supabase returns a new session
+        session = getattr(response, "session", None)
+
+        if session:
+            st.session_state["supabase_access_token"] = (
+                session.access_token
+            )
+            st.session_state["supabase_refresh_token"] = (
+                session.refresh_token
+            )
+
+        return supabase
+
+    except Exception as error:
+        raise Exception(
+            f"Supabase authentication error: {error}"
+        )
 
 
 def register_accident(accident_data):
-    """Save a new accident using the officer's authenticated session."""
     try:
         supabase = get_authenticated_client()
 
@@ -54,7 +78,6 @@ def register_accident(accident_data):
 
 
 def get_registered_accidents():
-    """Retrieve accident records for authenticated officers."""
     try:
         supabase = get_authenticated_client()
 
@@ -71,4 +94,3 @@ def get_registered_accidents():
     except Exception as error:
         st.error(f"Database error: {error}")
         return []
-
