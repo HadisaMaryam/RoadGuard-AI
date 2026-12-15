@@ -11,6 +11,7 @@ from modules.risk_engine import calculate_priority, explain_priority
 from modules.ai_assistant import answer_question
 from modules.report_generator import generate_report
 from modules.auth import officer_login, officer_logout
+from modules.database import register_accident, get_registered_accidents
 
 
 # ==================================================
@@ -34,62 +35,50 @@ st.markdown("""
     background-color: #f3f6fa;
     color: #172b4d;
 }
-
 h1, h2, h3, h4 {
     color: #102a43 !important;
 }
-
 .stApp p, .stApp li, .stApp label {
     color: #243b53;
 }
-
 [data-testid="stSidebar"] {
     background-color: #102a43;
 }
-
 [data-testid="stSidebar"] * {
     color: white !important;
 }
-
 .block-container {
     padding-top: 1.5rem;
     max-width: 1450px;
 }
-
 .hero {
     background: linear-gradient(120deg, #102a43, #176b87);
     padding: 28px;
     border-radius: 16px;
     margin-bottom: 22px;
 }
-
 .hero h1 {
     color: white !important;
     font-size: 34px;
 }
-
 .hero p {
     color: #eaf6ff !important;
     font-size: 16px;
 }
-
 div[data-testid="stMetric"] {
     background: white;
     padding: 16px;
     border-radius: 12px;
     border: 1px solid #d5e0eb;
 }
-
 div[data-testid="stMetricValue"] {
     color: #102a43 !important;
 }
-
 .stTextInput input,
 .stTextArea textarea {
     background-color: white !important;
     color: #172b4d !important;
 }
-
 .stButton button {
     background-color: #176b87;
     color: white !important;
@@ -117,21 +106,39 @@ if not st.session_state.get("officer_logged_in", False):
     st.stop()
 
 
-# Logged-in officer information and logout button
+# ==================================================
+# SIDEBAR
+# ==================================================
 
 with st.sidebar:
 
     st.title("🚦 ROADGUARD AI")
     st.caption("Road Safety Intelligence Platform")
-
     st.divider()
 
     st.write("**Officer Account**")
     st.caption(st.session_state.get("officer_email", ""))
 
     officer_logout()
-
     st.divider()
+
+    st.caption("Multan, Pakistan")
+    st.caption("Historical Study: 2023–2025")
+
+    page = st.radio(
+        "MAIN MENU",
+        [
+            "Overview Dashboard",
+            "Accident Analytics",
+            "Hotspot Explorer",
+            "Location Prioritization",
+            "Accident Registration",
+            "Registered Accidents",
+            "AI Assistant",
+            "Reports",
+            "About"
+        ]
+    )
 
 
 # ==================================================
@@ -162,11 +169,8 @@ def find_col(data, possible_names):
         return None
 
     def normalize(value):
-
         return (
-            str(value)
-            .strip()
-            .lower()
+            str(value).strip().lower()
             .replace("_", "")
             .replace(" ", "")
             .replace("(", "")
@@ -180,7 +184,6 @@ def find_col(data, possible_names):
     }
 
     for name in possible_names:
-
         key = normalize(name)
 
         if key in columns:
@@ -206,20 +209,9 @@ def chart_layout(fig):
         template="plotly_white",
         paper_bgcolor="white",
         plot_bgcolor="white",
-        font=dict(
-            color="#243b53",
-            size=12
-        ),
-        title_font=dict(
-            color="#102a43",
-            size=19
-        ),
-        margin=dict(
-            l=15,
-            r=15,
-            t=55,
-            b=15
-        )
+        font=dict(color="#243b53", size=12),
+        title_font=dict(color="#102a43", size=19),
+        margin=dict(l=15, r=15, t=55, b=15)
     )
 
     return fig
@@ -239,7 +231,6 @@ def monthly_summary(data, month_col):
     ].copy()
 
     if valid.empty:
-
         return pd.DataFrame(
             columns=["Month", "Records", "Month Name"]
         )
@@ -278,27 +269,6 @@ def show_chart(fig):
 
 
 # ==================================================
-# SIDEBAR NAVIGATION
-# ==================================================
-
-st.sidebar.caption("Multan, Pakistan")
-st.sidebar.caption("Historical Study: 2023–2025")
-
-page = st.sidebar.radio(
-    "MAIN MENU",
-    [
-        "Overview Dashboard",
-        "Accident Analytics",
-        "Hotspot Explorer",
-        "Location Prioritization",
-        "AI Assistant",
-        "Reports",
-        "About"
-    ]
-)
-
-
-# ==================================================
 # HEADER
 # ==================================================
 
@@ -310,20 +280,6 @@ st.markdown("""
     <p>Multan, Pakistan | 2023–2025</p>
 </div>
 """, unsafe_allow_html=True)
-
-
-# ==================================================
-# DATA VALIDATION
-# ==================================================
-
-if accident_data is None or accident_data.empty:
-
-    st.error(
-        "Accident dataset not found. "
-        "Please check data/accident_data.csv."
-    )
-
-    st.stop()
 
 
 # ==================================================
@@ -342,6 +298,360 @@ fatal_col = find_col(
 
 
 # ==================================================
+# ACCIDENT REGISTRATION
+# ==================================================
+
+if page == "Accident Registration":
+
+    st.subheader("📝 New Accident Registration")
+
+    st.write(
+        "Enter the details of a newly reported road accident. "
+        "The record will be stored in the RoadGuard AI database."
+    )
+
+    st.info(
+        "Please enter verified information from the accident report. "
+        "Do not guess missing details."
+    )
+
+    with st.form("accident_registration_form"):
+
+        st.markdown("### 1. Accident Information")
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+
+            accident_date = st.date_input(
+                "Accident Date"
+            )
+
+            accident_time = st.time_input(
+                "Accident Time"
+            )
+
+            location = st.text_input(
+                "Accident Location *",
+                placeholder="e.g. Bosan Road, Multan"
+            )
+
+            area = st.text_input(
+                "Area / Police Station",
+                placeholder="Enter area or police station"
+            )
+
+        with col2:
+
+            accident_type = st.selectbox(
+                "Accident Type *",
+                [
+                    "Collision",
+                    "Over Speeding",
+                    "Motorcycle Accident",
+                    "Pedestrian Accident",
+                    "Vehicle Rollover",
+                    "Hit and Run",
+                    "Other"
+                ]
+            )
+
+            reported_cause = st.selectbox(
+                "Reported Cause",
+                [
+                    "Over Speeding",
+                    "Blind Road Crossing",
+                    "Wrong Turning",
+                    "Carelessness",
+                    "Reckless Driving",
+                    "Road Condition",
+                    "Weather",
+                    "Unknown",
+                    "Other"
+                ]
+            )
+
+            severity = st.selectbox(
+                "Accident Severity",
+                [
+                    "Property Damage",
+                    "Injury",
+                    "Fatal"
+                ]
+            )
+
+        st.divider()
+        st.markdown("### 2. Casualty and Vehicle Details")
+
+        col3, col4, col5 = st.columns(3)
+
+        with col3:
+
+            injured = st.number_input(
+                "People Injured",
+                min_value=0,
+                value=0,
+                step=1
+            )
+
+        with col4:
+
+            deaths = st.number_input(
+                "Deaths",
+                min_value=0,
+                value=0,
+                step=1
+            )
+
+        with col5:
+
+            vehicles = st.number_input(
+                "Vehicles Involved",
+                min_value=1,
+                value=1,
+                step=1
+            )
+
+        st.divider()
+        st.markdown("### 3. Geographic Information")
+
+        gps_available = st.checkbox(
+            "I have verified GPS coordinates"
+        )
+
+        latitude = None
+        longitude = None
+
+        if gps_available:
+
+            gps_col1, gps_col2 = st.columns(2)
+
+            with gps_col1:
+
+                latitude = st.number_input(
+                    "Latitude",
+                    min_value=-90.0,
+                    max_value=90.0,
+                    value=30.1575,
+                    format="%.6f"
+                )
+
+            with gps_col2:
+
+                longitude = st.number_input(
+                    "Longitude",
+                    min_value=-180.0,
+                    max_value=180.0,
+                    value=71.5249,
+                    format="%.6f"
+                )
+
+        st.divider()
+        st.markdown("### 4. Environmental Details")
+
+        col6, col7 = st.columns(2)
+
+        with col6:
+
+            weather = st.selectbox(
+                "Weather Condition",
+                [
+                    "Unknown",
+                    "Clear",
+                    "Rainy",
+                    "Foggy",
+                    "Dusty",
+                    "Other"
+                ]
+            )
+
+        with col7:
+
+            road_condition = st.selectbox(
+                "Road Condition",
+                [
+                    "Unknown",
+                    "Good",
+                    "Damaged",
+                    "Wet",
+                    "Under Construction",
+                    "Other"
+                ]
+            )
+
+        remarks = st.text_area(
+            "Additional Remarks",
+            placeholder="Enter any verified additional information..."
+        )
+
+        submitted = st.form_submit_button(
+            "Submit Accident Record",
+            use_container_width=True
+        )
+
+    if submitted:
+
+        if not location.strip():
+
+            st.error("Please enter the accident location.")
+
+        elif severity == "Fatal" and deaths == 0:
+
+            st.error(
+                "Fatal severity requires at least one recorded death. "
+                "Please correct the severity or death count."
+            )
+
+        elif deaths > 0 and severity != "Fatal":
+
+            st.error(
+                "If deaths are recorded, severity must be Fatal."
+            )
+
+        else:
+
+            accident_record = {
+                "accident_date": accident_date.isoformat(),
+                "accident_time": accident_time.strftime("%H:%M:%S"),
+                "location": location.strip(),
+                "area": area.strip() or None,
+                "accident_type": accident_type,
+                "reported_cause": reported_cause,
+                "severity": severity,
+                "fatality": deaths > 0,
+                "injured": int(injured),
+                "deaths": int(deaths),
+                "vehicles": int(vehicles),
+                "latitude": latitude if gps_available else None,
+                "longitude": longitude if gps_available else None,
+                "weather": weather,
+                "road_condition": road_condition,
+                "remarks": remarks.strip() or None
+            }
+
+            with st.spinner("Saving accident record..."):
+
+                result = register_accident(accident_record)
+
+            if result.get("success"):
+
+                st.success(
+                    "Accident record successfully saved in the database!"
+                )
+
+                st.write(
+                    "Database Record ID:",
+                    result["data"][0].get("id", "Saved")
+                )
+
+                st.balloons()
+
+            else:
+
+                st.error(
+                    "Unable to save the record. Please check your login "
+                    "session and database permissions."
+                )
+
+                st.code(result.get("error", "Unknown database error"))
+
+
+# ==================================================
+# VIEW REGISTERED ACCIDENTS
+# ==================================================
+
+elif page == "Registered Accidents":
+
+    st.subheader("📋 Registered Accident Records")
+
+    st.write(
+        "Records submitted through the RoadGuard AI registration form."
+    )
+
+    with st.spinner("Loading registered accidents..."):
+
+        registered_data = get_registered_accidents()
+
+    if registered_data:
+
+        registered_df = pd.DataFrame(registered_data)
+
+        st.metric(
+            "Total Registered Accidents",
+            f"{len(registered_df):,}"
+        )
+
+        search_text = st.text_input(
+            "Search by location",
+            placeholder="Enter a location..."
+        )
+
+        if search_text.strip():
+
+            registered_df = registered_df[
+                registered_df["location"].astype(str).str.contains(
+                    search_text,
+                    case=False,
+                    na=False
+                )
+            ]
+
+        if "accident_date" in registered_df.columns:
+
+            registered_df = registered_df.sort_values(
+                "accident_date",
+                ascending=False
+            )
+
+        st.dataframe(
+            registered_df,
+            use_container_width=True,
+            hide_index=True
+        )
+
+        csv_data = registered_df.to_csv(
+            index=False
+        ).encode("utf-8")
+
+        st.download_button(
+            "Download Records as CSV",
+            data=csv_data,
+            file_name="RoadGuard_Registered_Accidents.csv",
+            mime="text/csv"
+        )
+
+    else:
+
+        st.info(
+            "No registered accident records found yet, "
+            "or the database could not return records."
+        )
+
+
+# ==================================================
+# HISTORICAL DATA VALIDATION
+# ==================================================
+
+elif page in [
+    "Overview Dashboard",
+    "Accident Analytics",
+    "Hotspot Explorer",
+    "Location Prioritization",
+    "AI Assistant",
+    "Reports"
+]:
+
+    if accident_data is None or accident_data.empty:
+
+        st.error(
+            "Historical accident dataset not found. "
+            "Please check data/accident_data.csv."
+        )
+
+        st.stop()
+
+
+# ==================================================
 # OVERVIEW DASHBOARD
 # ==================================================
 
@@ -354,8 +664,15 @@ if page == "Overview Dashboard":
     total_deaths = 0
     total_injured = 0
 
-    deaths_col = find_col(accident_data, ["Died", "Deaths"])
-    injured_col = find_col(accident_data, ["Injured"])
+    deaths_col = find_col(
+        accident_data,
+        ["Died", "Deaths"]
+    )
+
+    injured_col = find_col(
+        accident_data,
+        ["Injured"]
+    )
 
     if deaths_col:
 
@@ -376,7 +693,8 @@ if page == "Overview Dashboard":
     if fatal_col:
 
         fatal_values = numeric_series(
-            accident_data, fatal_col
+            accident_data,
+            fatal_col
         )
 
         fatal_records = int(
@@ -433,7 +751,8 @@ if page == "Overview Dashboard":
         if fatal_col:
 
             fatal_values = numeric_series(
-                accident_data, fatal_col
+                accident_data,
+                fatal_col
             )
 
             fatal_summary = pd.DataFrame({
@@ -506,7 +825,8 @@ elif page == "Accident Analytics":
             st.markdown("### Monthly Accident Pattern")
 
             monthly = monthly_summary(
-                accident_data, month_col
+                accident_data,
+                month_col
             )
 
             fig = px.bar(
@@ -597,11 +917,13 @@ elif page == "Hotspot Explorer":
     else:
 
         lat_col = find_col(
-            gps_data, ["latitude", "lat"]
+            gps_data,
+            ["latitude", "lat"]
         )
 
         lon_col = find_col(
-            gps_data, ["longitude", "lon", "lng"]
+            gps_data,
+            ["longitude", "lon", "lng"]
         )
 
         if lat_col is None or lon_col is None:
@@ -613,11 +935,13 @@ elif page == "Hotspot Explorer":
             map_data = gps_data.copy()
 
             map_data[lat_col] = pd.to_numeric(
-                map_data[lat_col], errors="coerce"
+                map_data[lat_col],
+                errors="coerce"
             )
 
             map_data[lon_col] = pd.to_numeric(
-                map_data[lon_col], errors="coerce"
+                map_data[lon_col],
+                errors="coerce"
             )
 
             map_data = map_data.dropna(
@@ -764,11 +1088,13 @@ elif page == "Location Prioritization":
                 )
 
                 score_col = find_col(
-                    ranked_data, ["Priority_Score"]
+                    ranked_data,
+                    ["Priority_Score"]
                 )
 
                 rank_col = find_col(
-                    ranked_data, ["rank"]
+                    ranked_data,
+                    ["rank"]
                 )
 
                 if score_col:
@@ -867,7 +1193,6 @@ elif page == "AI Assistant":
                     )
 
                     st.markdown("### Answer")
-
                     st.write(response)
 
                 except Exception as error:
@@ -961,6 +1286,8 @@ elif page == "About":
     5. Candidate location prioritization
     6. Data-grounded AI assistant
     7. Project report generation
+    8. New accident registration
+    9. Database record management
 
     ### Decision-Support Process
 
