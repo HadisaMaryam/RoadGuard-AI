@@ -12,6 +12,10 @@ from modules.ai_assistant import answer_question
 from modules.report_generator import generate_report
 from modules.auth import officer_login, officer_logout
 from modules.database import register_accident, get_registered_accidents
+from modules.prediction_engine import (
+    train_prediction_model,
+    predict_accident_severity
+)
 
 
 # ==================================================
