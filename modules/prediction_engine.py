@@ -1,4 +1,3 @@
-
 import pandas as pd
 
 from sklearn.compose import ColumnTransformer
@@ -15,19 +14,28 @@ from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 
+# Canonical naam -> CSV me mumkin naam
+COLUMN_MAP = {
+    "Month": ["Month", "Month (Clean)", "month"],
+    "Weekday (1=Mon)": ["Weekday (1=Mon)", "Weekday", "Day of Week"],
+    "Hour (start)": ["Hour (start)", "Hour", "Time"],
+    "Area": ["Area", "Area (Clean)", "area"],
+    "Cause": ["Cause", "Causes (Clean)", "Causes", "cause"],
+    "Collision type": ["Collision type", "Collision", "Accident Type"],
+    "Vehicles": ["Vehicles", "Vehicles Involved", "No. of Vehicles"],
+    "Fatal (1/0)": ["Fatal (1/0)", "Fatal", "Fatal label", "Severity"],
+}
 
-FEATURES = [
-    "Month",
-    "Weekday (1=Mon)",
-    "Hour (start)",
-    "Area",
-    "Cause",
-    "Collision type",
-    "Vehicles"
-]
-
-TARGET = "Fatal (1/0)"
-
+def _find(df, candidates):
+    norm = {
+        str(c).strip().lower().replace("_", " ").replace("(", "").replace(")", ""): c
+        for c in df.columns
+    }
+    for cand in candidates:
+        key = cand.lower().replace("_", " ").replace("(", "").replace(")", "").strip()
+        if key in norm:
+            return norm[key]
+    return None
 
 def prepare_training_data(data):
     """Prepare historical accident data safely."""
@@ -35,80 +43,77 @@ def prepare_training_data(data):
     if data is None or data.empty:
         raise ValueError("No accident data available.")
 
-    missing = [
-        col for col in FEATURES + [TARGET]
-        if col not in data.columns
+    # Sirf woh features lo jo CSV me MOJOOD hain
+    mapping = {}
+    for canon, cands in COLUMN_MAP.items():
+        found = _find(data, cands)
+        if found:
+            mapping[canon] = found
+
+    if "Fatal (1/0)" not in mapping:
+        raise ValueError("Fatal column not found in CSV")
+
+    # Agar Weekday / Hour / Collision nahi hain to unke baghair train karo
+    use_features = [
+        c for c in [
+            "Month", "Weekday (1=Mon)", "Hour (start)",
+            "Area", "Cause", "Collision type", "Vehicles"
+        ]
+        if c in mapping
     ]
 
-    if missing:
-        raise ValueError(
-            f"Required columns missing: {missing}"
-        )
+    if len(use_features) < 2:
+        raise ValueError(f"Not enough usable features found: {use_features}")
 
-    df = data[FEATURES + [TARGET]].copy()
+    df = data[[mapping[c] for c in use_features + ["Fatal (1/0)"]]].copy()
+    df.columns = use_features + ["Fatal (1/0)"]
 
-    df[TARGET] = pd.to_numeric(
-        df[TARGET], errors="coerce"
+    df["Fatal (1/0)"] = pd.to_numeric(
+        df["Fatal (1/0)"], errors="coerce"
     )
 
-    df = df.dropna(subset=[TARGET])
+    # Agar Fatal text me hai e.g. "Fatal" / "Non-Fatal"
+    if df["Fatal (1/0)"].isna().all():
+        df["Fatal (1/0)"] = data[mapping["Fatal (1/0)"]].astype(str).str.lower().isin(
+            ["fatal", "yes", "true", "1"]
+        ).astype(int)
 
-    df = df[df[TARGET].isin([0, 1])]
+    df = df.dropna(subset=["Fatal (1/0)"])
+    df = df[df["Fatal (1/0)"].isin([0, 1])]
 
-    if df[TARGET].nunique() < 2:
+    if df["Fatal (1/0)"].nunique() < 2:
         raise ValueError(
             "Training data must contain both fatal "
             "and non-fatal accidents."
         )
 
-    return df
+    return df, use_features
 
-
-def build_prediction_model():
+def build_prediction_model(use_features):
     """Build a preprocessing and Random Forest pipeline."""
 
     numeric_features = [
-        "Month",
-        "Weekday (1=Mon)",
-        "Hour (start)",
-        "Vehicles"
+        c for c in ["Month", "Weekday (1=Mon)", "Hour (start)", "Vehicles"]
+        if c in use_features
     ]
 
     categorical_features = [
-        "Area",
-        "Cause",
-        "Collision type"
+        c for c in ["Area", "Cause", "Collision type"]
+        if c in use_features
     ]
 
     numeric_pipeline = Pipeline([
-        (
-            "imputer",
-            SimpleImputer(strategy="median")
-        )
+        ("imputer", SimpleImputer(strategy="median"))
     ])
 
     categorical_pipeline = Pipeline([
-        (
-            "imputer",
-            SimpleImputer(strategy="most_frequent")
-        ),
-        (
-            "encoder",
-            OneHotEncoder(handle_unknown="ignore")
-        )
+        ("imputer", SimpleImputer(strategy="most_frequent")),
+        ("encoder", OneHotEncoder(handle_unknown="ignore"))
     ])
 
     preprocessor = ColumnTransformer([
-        (
-            "numeric",
-            numeric_pipeline,
-            numeric_features
-        ),
-        (
-            "categorical",
-            categorical_pipeline,
-            categorical_features
-        )
+        ("numeric", numeric_pipeline, numeric_features),
+        ("categorical", categorical_pipeline, categorical_features)
     ])
 
     model = RandomForestClassifier(
@@ -126,14 +131,13 @@ def build_prediction_model():
 
     return pipeline
 
-
 def train_prediction_model(data):
     """Train and evaluate the fatality prediction model."""
 
-    df = prepare_training_data(data)
+    df, use_features = prepare_training_data(data)
 
-    X = df[FEATURES]
-    y = df[TARGET].astype(int)
+    X = df[use_features]
+    y = df["Fatal (1/0)"].astype(int)
 
     class_counts = y.value_counts()
 
@@ -151,7 +155,7 @@ def train_prediction_model(data):
         stratify=y
     )
 
-    model = build_prediction_model()
+    model = build_prediction_model(use_features)
 
     model.fit(X_train, y_train)
 
@@ -182,11 +186,14 @@ def train_prediction_model(data):
             labels=[0, 1]
         ).tolist(),
         "training_records": int(len(X_train)),
-        "testing_records": int(len(X_test))
+        "testing_records": int(len(X_test)),
+        "used_features": use_features
     }
 
-    return model, metrics
+    # Model ke saath features save karo taake predict waqt pata ho
+    model.used_features_ = use_features
 
+    return model, metrics
 
 def predict_accident_severity(model, input_data):
     """Estimate fatal outcome risk for a reported accident."""
@@ -194,26 +201,23 @@ def predict_accident_severity(model, input_data):
     if not isinstance(input_data, dict):
         raise ValueError("Input must be a dictionary.")
 
-    missing = [
-        feature for feature in FEATURES
-        if feature not in input_data
-    ]
+    use_features = getattr(model, "used_features_", list(input_data.keys()))
 
-    if missing:
-        raise ValueError(
-            f"Prediction inputs missing: {missing}"
-        )
+    # Sirf wohi features bhejo jo model ne seekhe hain
+    filtered = {
+        k: input_data[k] for k in use_features if k in input_data
+    }
 
     input_df = pd.DataFrame(
-        [input_data],
-        columns=FEATURES
+        [filtered],
+        columns=use_features
     )
 
     probabilities = model.predict_proba(input_df)[0]
 
     classes = list(model.named_steps["model"].classes_)
 
-    fatal_index = classes.index(1)
+    fatal_index = classes.index(1) if 1 in classes else 0
 
     fatal_probability = float(
         probabilities[fatal_index]
