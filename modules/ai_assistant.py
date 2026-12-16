@@ -1,7 +1,5 @@
-
 import pandas as pd
 import re
-
 
 def find_column(data, possible_names):
     """Find a column without depending on letter case."""
@@ -20,7 +18,6 @@ def find_column(data, possible_names):
             return lookup[key]
 
     return None
-
 
 def get_fatal_count(data):
     """Calculate fatal records using available fatality column."""
@@ -45,7 +42,6 @@ def get_fatal_count(data):
     return int(
         text.isin(["fatal", "yes", "true", "1"]).sum()
     )
-
 
 def answer_question(
     question,
@@ -346,4 +342,75 @@ def answer_question(
         "- Missing values and data quality\n\n"
         "Please ask a question related to these topics."
     )
-    
+
+# =========================================================
+# PREDICTIVE AGENT - NEW
+# Prediction + Priority + Action Plan
+# =========================================================
+def predictive_assessment(area, month, hour, cause, model, candidate_data):
+    """
+    Predictive Agent: risk + priority + action
+    area, month, hour, cause -> risk % + priority note + action
+    """
+
+    try:
+        from modules.prediction_engine import predict_accident_severity
+
+        used = getattr(model, "used_features_", [])
+
+        inp = {}
+        if "Month" in used:
+            inp["Month"] = int(month)
+        if "Weekday (1=Mon)" in used:
+            inp["Weekday (1=Mon)"] = 1
+        if "Hour (start)" in used:
+            inp["Hour (start)"] = int(hour)
+        if "Area" in used:
+            inp["Area"] = area
+        if "Cause" in used:
+            inp["Cause"] = cause
+        if "Collision type" in used:
+            inp["Collision type"] = "Unknown"
+        if "Vehicles" in used:
+            inp["Vehicles"] = 2
+
+        res = predict_accident_severity(model, inp)
+        prob = res["fatal_probability"]
+
+    except Exception as e:
+        return f"Prediction not available: {e}"
+
+    # Candidate priority check
+    priority_note = ""
+    try:
+        if candidate_data is not None and not candidate_data.empty:
+            rank_col = find_column(candidate_data, ["rank"])
+            area_c = find_column(candidate_data, ["Area", "Location", "Candidate Location", "Name"])
+            if area_c:
+                match = candidate_data[
+                    candidate_data[area_c].astype(str).str.contains(str(area), case=False, na=False)
+                ]
+                if not match.empty:
+                    rank_val = match.iloc[0][rank_col] if rank_col else "N/A"
+                    priority_note = f"\n\n⚠️ Ye area Candidate Priority list me bhi hai (Rank: {rank_val})."
+    except Exception:
+        priority_note = ""
+
+    if prob < 30:
+        action = "Normal patrol rakhein. Regular monitoring kaafi hai."
+    elif prob < 60:
+        action = "Patrol + speed check badhayein. Is time pe checking point lagayein."
+    else:
+        action = "URGENT: Is area/time pe extra deployment, checkpoint aur speed monitoring lagayein."
+
+    month_names = ["", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+    month_name = month_names[int(month)] if 1 <= int(month) <= 12 else str(month)
+
+    return (
+        f"📍 Area: {area}\n"
+        f"🗓️ Month: {month_name} | 🕐 Hour: {hour}:00 | Cause: {cause}\n\n"
+        f"🎯 Estimated Fatal Risk: {prob}% ({res['risk_level']})"
+        f"{priority_note}\n\n"
+        f"✅ Suggested Action: {action}\n\n"
+        f"ℹ️ {res['interpretation']}"
+    )
