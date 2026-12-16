@@ -1,16 +1,15 @@
-
 import streamlit as st
 from modules.database import get_supabase_client
-
 
 def officer_login():
     st.subheader("Traffic Police Officer Login")
 
-    email = st.text_input("Officer Email", key="officer_email")
+    # Widget key aur session key ALAG rakha hai, yehi asal bug tha
+    email = st.text_input("Officer Email", key="login_email_input")
     password = st.text_input(
         "Password",
         type="password",
-        key="officer_password"
+        key="login_password_input"
     )
 
     if st.button("Login", key="officer_login_button"):
@@ -24,6 +23,11 @@ def officer_login():
                 "email": email,
                 "password": password
             })
+
+            # Agar session None hai to login adhoora hai
+            if not response.session:
+                st.error("Login failed. Please confirm your email in Supabase.")
+                return
 
             st.session_state["officer_logged_in"] = True
             st.session_state["officer_email"] = email
@@ -40,11 +44,13 @@ def officer_login():
         except Exception:
             st.error("Login failed. Check your email and password.")
 
-
 def officer_logout():
-    if st.button("Logout"):
-        st.session_state["officer_logged_in"] = False
-        st.session_state.pop("supabase_access_token", None)
-        st.session_state.pop("supabase_refresh_token", None)
+    if st.button("Logout", key="officer_logout_button"):
+        for key in [
+            "officer_logged_in",
+            "officer_email",
+            "supabase_access_token",
+            "supabase_refresh_token",
+        ]:
+            st.session_state.pop(key, None)
         st.rerun()
-
