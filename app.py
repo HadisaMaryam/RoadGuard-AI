@@ -7,7 +7,7 @@ from modules.data_processing import load_data
 from modules.statistical_analysis import run_statistical_analysis
 from modules.hotspot_detection import detect_hotspots
 from modules.risk_engine import calculate_priority, explain_priority
-from modules.ai_assistant import answer_question
+from modules.ai_assistant import answer_question, predictive_assessment
 from modules.report_generator import generate_report
 from modules.auth import officer_login, officer_logout
 from modules.database import register_accident, get_registered_accidents
@@ -116,7 +116,6 @@ candidate_data = load_csv("data/candidate_locations.csv")
 def find_col(data, possible_names):
     if data is None:
         return None
-
     def normalize(value):
         return (
             str(value).strip().lower()
@@ -124,7 +123,6 @@ def find_col(data, possible_names):
             .replace("(", "").replace(")", "")
             .replace("/", "")
         )
-
     columns = {normalize(col): col for col in data.columns}
     for name in possible_names:
         key = normalize(name)
@@ -132,12 +130,10 @@ def find_col(data, possible_names):
             return columns[key]
     return None
 
-
 def numeric_series(data, column):
     if data is None or column is None:
         return pd.Series(dtype=float)
     return pd.to_numeric(data[column], errors="coerce")
-
 
 def chart_layout(fig):
     fig.update_layout(
@@ -150,52 +146,37 @@ def chart_layout(fig):
     )
     return fig
 
-
 def show_chart(fig):
     st.plotly_chart(chart_layout(fig), use_container_width=True)
 
-
 def monthly_summary(data, month_col):
     valid = data.copy()
-    valid["_Month_Number"] = pd.to_numeric(
-        valid[month_col], errors="coerce"
-    )
+    valid["_Month_Number"] = pd.to_numeric(valid[month_col], errors="coerce")
     valid = valid[valid["_Month_Number"].between(1, 12)].copy()
     if valid.empty:
         return pd.DataFrame(columns=["Month", "Records", "Month Name"])
-
     valid["_Month_Number"] = valid["_Month_Number"].astype(int)
     monthly = (
         valid.groupby("_Month_Number").size()
         .reindex(range(1, 13), fill_value=0)
         .rename_axis("Month").reset_index(name="Records")
     )
-    names = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
-    ]
-    monthly["Month Name"] = monthly["Month"].map(
-        lambda value: names[int(value) - 1]
-    )
+    names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    monthly["Month Name"] = monthly["Month"].map(lambda value: names[int(value) - 1])
     return monthly
-
 
 @st.cache_resource(show_spinner=False)
 def get_prediction_model(data):
-    # The historical data is cached by Streamlit; the trained pipeline
-    # is cached as a resource to avoid retraining on every form submission.
     return train_prediction_model(data)
 
-
 def safe_options(data, column, fallback):
-    if column not in data.columns:
+    if data is None or column not in data.columns:
         return fallback
     values = (
         data[column].dropna().astype(str).str.strip()
         .replace("", pd.NA).dropna().unique().tolist()
     )
     return sorted(values) if values else fallback
-
 
 # =========================================================
 # COMMON HEADER AND DATA COLUMNS
@@ -219,10 +200,7 @@ fatal_col = find_col(accident_data, ["Fatal (1/0)", "Fatal"])
 # =========================================================
 if page == "Accident Registration":
     st.subheader("📝 New Accident Registration")
-    st.write(
-        "Enter verified information from the accident report. "
-        "Do not guess missing details."
-    )
+    st.write("Enter verified information from the accident report. Do not guess missing details.")
 
     with st.form("accident_registration_form"):
         st.markdown("### 1. Accident Information")
@@ -230,32 +208,12 @@ if page == "Accident Registration":
         with c1:
             accident_date = st.date_input("Accident Date")
             accident_time = st.time_input("Accident Time")
-            location = st.text_input(
-                "Accident Location *",
-                placeholder="e.g. Bosan Road, Multan"
-            )
+            location = st.text_input("Accident Location *", placeholder="e.g. Bosan Road, Multan")
             area = st.text_input("Area / Police Station")
         with c2:
-            accident_type = st.selectbox(
-                "Accident Type *",
-                [
-                    "Collision", "Over Speeding", "Motorcycle Accident",
-                    "Pedestrian Accident", "Vehicle Rollover",
-                    "Hit and Run", "Other"
-                ],
-            )
-            reported_cause = st.selectbox(
-                "Reported Cause",
-                [
-                    "Over Speeding", "Blind Road Crossing", "Wrong Turning",
-                    "Carelessness", "Reckless Driving", "Road Condition",
-                    "Weather", "Unknown", "Other"
-                ],
-            )
-            severity = st.selectbox(
-                "Accident Severity",
-                ["Property Damage", "Injury", "Fatal"],
-            )
+            accident_type = st.selectbox("Accident Type *", ["Collision", "Over Speeding", "Motorcycle Accident", "Pedestrian Accident", "Vehicle Rollover", "Hit and Run", "Other"])
+            reported_cause = st.selectbox("Reported Cause", ["Over Speeding", "Blind Road Crossing", "Wrong Turning", "Carelessness", "Reckless Driving", "Road Condition", "Weather", "Unknown", "Other"])
+            severity = st.selectbox("Accident Severity", ["Property Damage", "Injury", "Fatal"])
 
         st.divider()
         st.markdown("### 2. Casualty and Vehicle Details")
@@ -275,36 +233,19 @@ if page == "Accident Registration":
         if gps_available:
             g1, g2 = st.columns(2)
             with g1:
-                latitude = st.number_input(
-                    "Latitude", min_value=-90.0, max_value=90.0,
-                    value=30.1575, format="%.6f"
-                )
+                latitude = st.number_input("Latitude", min_value=-90.0, max_value=90.0, value=30.1575, format="%.6f")
             with g2:
-                longitude = st.number_input(
-                    "Longitude", min_value=-180.0, max_value=180.0,
-                    value=71.5249, format="%.6f"
-                )
+                longitude = st.number_input("Longitude", min_value=-180.0, max_value=180.0, value=71.5249, format="%.6f")
 
         st.divider()
         st.markdown("### 4. Environmental Details")
         e1, e2 = st.columns(2)
         with e1:
-            weather = st.selectbox(
-                "Weather Condition",
-                ["Unknown", "Clear", "Rainy", "Foggy", "Dusty", "Other"],
-            )
+            weather = st.selectbox("Weather Condition", ["Unknown", "Clear", "Rainy", "Foggy", "Dusty", "Other"])
         with e2:
-            road_condition = st.selectbox(
-                "Road Condition",
-                [
-                    "Unknown", "Good", "Damaged", "Wet",
-                    "Under Construction", "Other"
-                ],
-            )
+            road_condition = st.selectbox("Road Condition", ["Unknown", "Good", "Damaged", "Wet", "Under Construction", "Other"])
         remarks = st.text_area("Additional Remarks")
-        submitted = st.form_submit_button(
-            "Submit Accident Record", use_container_width=True
-        )
+        submitted = st.form_submit_button("Submit Accident Record", use_container_width=True)
 
     if submitted:
         if not location.strip():
@@ -334,46 +275,36 @@ if page == "Accident Registration":
             }
             with st.spinner("Saving accident record..."):
                 result = register_accident(record)
-
             if result.get("success"):
                 st.success("Accident record successfully saved!")
-                st.write(
-                    "Database Record ID:",
-                    result["data"][0].get("id", "Saved")
-                )
+                if result.get("data"):
+                    st.write("Database Record ID:", result["data"][0].get("id", "Saved"))
                 st.balloons()
             else:
-                st.error(
-                    "Unable to save the record. Check your login session "
-                    "and database permissions."
-                )
+                st.error("Unable to save the record. Check your login session and database permissions.")
                 st.code(result.get("error", "Unknown database error"))
 
 # =========================================================
-# REGISTERED ACCIDENTS
+# REGISTERED ACCIDENTS - FIXED
 # =========================================================
 elif page == "Registered Accidents":
     st.subheader("📋 Registered Accident Records")
     with st.spinner("Loading registered accidents..."):
         registered_data = get_registered_accidents()
 
-    if registered_data:
+    # Agar database se error aaya hai to wohi dikhao, khaali mat bolo
+    if isinstance(registered_data, dict) and not registered_data.get("success", True):
+        st.error(f"Database error: {registered_data.get('error')}")
+        st.info("Logout karke dobara login karein. Agar phir bhi error aaye to Supabase me RLS Policy check karein.")
+    elif registered_data:
         registered_df = pd.DataFrame(registered_data)
         st.metric("Total Registered Accidents", f"{len(registered_df):,}")
         search_text = st.text_input("Search by location")
         if search_text.strip() and "location" in registered_df.columns:
-            registered_df = registered_df[
-                registered_df["location"].astype(str).str.contains(
-                    search_text, case=False, na=False
-                )
-            ]
+            registered_df = registered_df[registered_df["location"].astype(str).str.contains(search_text, case=False, na=False)]
         if "accident_date" in registered_df.columns:
-            registered_df = registered_df.sort_values(
-                "accident_date", ascending=False
-            )
-        st.dataframe(
-            registered_df, use_container_width=True, hide_index=True
-        )
+            registered_df = registered_df.sort_values("accident_date", ascending=False)
+        st.dataframe(registered_df, use_container_width=True, hide_index=True)
         st.download_button(
             "Download Records as CSV",
             data=registered_df.to_csv(index=False).encode("utf-8"),
@@ -381,20 +312,12 @@ elif page == "Registered Accidents":
             mime="text/csv",
         )
     else:
-        st.info("No registered accident records found, or the database returned no records.")
+        st.info("No registered accident records found.")
 
 # =========================================================
-# VALIDATE HISTORICAL DATA FOR DATA-BASED PAGES
+# VALIDATE HISTORICAL DATA
 # =========================================================
-elif page in [
-    "Overview Dashboard",
-    "Accident Analytics",
-    "Hotspot Explorer",
-    "Location Prioritization",
-    "Accident Prediction",
-    "AI Assistant",
-    "Reports",
-]:
+elif page in ["Overview Dashboard", "Accident Analytics", "Hotspot Explorer", "Location Prioritization", "Accident Prediction", "AI Assistant", "Reports"]:
     if accident_data is None or accident_data.empty:
         st.error("Historical dataset not found. Check data/accident_data.csv.")
         st.stop()
@@ -405,22 +328,13 @@ elif page in [
 if page == "Overview Dashboard":
     st.subheader("📊 Project Overview")
     total_records = len(accident_data)
-
     deaths_col = find_col(accident_data, ["Died", "Deaths"])
     injured_col = find_col(accident_data, ["Injured"])
-    total_deaths = (
-        int(numeric_series(accident_data, deaths_col).fillna(0).sum())
-        if deaths_col else 0
-    )
-    total_injured = (
-        int(numeric_series(accident_data, injured_col).fillna(0).sum())
-        if injured_col else 0
-    )
+    total_deaths = int(numeric_series(accident_data, deaths_col).fillna(0).sum()) if deaths_col else 0
+    total_injured = int(numeric_series(accident_data, injured_col).fillna(0).sum()) if injured_col else 0
     fatal_records = 0
     if fatal_col:
-        fatal_records = int(
-            (numeric_series(accident_data, fatal_col) == 1).sum()
-        )
+        fatal_records = int((numeric_series(accident_data, fatal_col) == 1).sum())
     gps_records = len(gps_data) if gps_data is not None else 0
 
     c1, c2, c3, c4 = st.columns(4)
@@ -434,38 +348,22 @@ if page == "Overview Dashboard":
         st.markdown("### Accidents by Year")
         if year_col:
             yearly = accident_data.groupby(year_col).size().reset_index(name="Accidents")
-            show_chart(px.bar(
-                yearly, x=year_col, y="Accidents", text="Accidents",
-                title="Year-wise Accident Distribution"
-            ))
+            show_chart(px.bar(yearly, x=year_col, y="Accidents", text="Accidents", title="Year-wise Accident Distribution"))
         else:
             st.info("Year information is unavailable.")
-
     with right:
         st.markdown("### Fatal vs Non-Fatal")
         if fatal_col:
             values = numeric_series(accident_data, fatal_col)
-            summary = pd.DataFrame({
-                "Category": ["Fatal", "Non-Fatal"],
-                "Records": [int((values == 1).sum()), int((values == 0).sum())],
-            })
-            show_chart(px.pie(
-                summary, names="Category", values="Records",
-                hole=0.45, title="Accident Severity Distribution"
-            ))
+            summary = pd.DataFrame({"Category": ["Fatal", "Non-Fatal"], "Records": [int((values == 1).sum()), int((values == 0).sum())]})
+            show_chart(px.pie(summary, names="Category", values="Records", hole=0.45, title="Accident Severity Distribution"))
         else:
             st.info("Fatality information is unavailable.")
 
     st.divider()
     st.markdown("### Key Project Findings")
-    st.write(
-        "This dashboard presents historical accident records and supports "
-        "evidence-based road safety planning."
-    )
-    st.caption(
-        "Recorded counts and sample proportions are not exposure-adjusted "
-        "accident rates. Traffic-volume data is not currently included."
-    )
+    st.write("This dashboard presents historical accident records and supports evidence-based road safety planning.")
+    st.caption("Recorded counts and sample proportions are not exposure-adjusted accident rates. Traffic-volume data is not currently included.")
 
 # =========================================================
 # ACCIDENT ANALYTICS
@@ -478,46 +376,28 @@ elif page == "Accident Analytics":
         for key, value in results.items():
             if isinstance(value, (int, float, str)):
                 st.write(f"**{key.replace('_', ' ').title()}:** {value}")
-
     st.divider()
     left, right = st.columns(2)
     with left:
         if month_col:
             st.markdown("### Monthly Accident Pattern")
             monthly = monthly_summary(accident_data, month_col)
-            show_chart(px.bar(
-                monthly, x="Month Name", y="Records", text="Records",
-                title="Accidents by Month"
-            ))
+            show_chart(px.bar(monthly, x="Month Name", y="Records", text="Records", title="Accidents by Month"))
     with right:
         if cause_col:
             st.markdown("### Leading Accident Causes")
-            causes = (
-                accident_data[cause_col].fillna("Unknown")
-                .value_counts().head(10).reset_index()
-            )
+            causes = accident_data[cause_col].fillna("Unknown").value_counts().head(10).reset_index()
             causes.columns = ["Cause", "Records"]
-            fig = px.bar(
-                causes, x="Records", y="Cause", orientation="h",
-                title="Top 10 Accident Causes"
-            )
+            fig = px.bar(causes, x="Records", y="Cause", orientation="h", title="Top 10 Accident Causes")
             fig.update_layout(yaxis={"categoryorder": "total ascending"})
             show_chart(fig)
-
     if area_col:
         st.markdown("### Accident Distribution by Area")
-        areas = (
-            accident_data[area_col].fillna("Unknown")
-            .value_counts().head(10).reset_index()
-        )
+        areas = accident_data[area_col].fillna("Unknown").value_counts().head(10).reset_index()
         areas.columns = ["Area", "Records"]
         show_chart(px.bar(areas, x="Area", y="Records", title="Top Accident Areas"))
-
     st.markdown("### Detailed Statistical Results")
-    st.dataframe(
-        accident_data.describe(include="all").T,
-        use_container_width=True
-    )
+    st.dataframe(accident_data.describe(include="all").T, use_container_width=True)
 
 # =========================================================
 # HOTSPOT EXPLORER
@@ -536,10 +416,7 @@ elif page == "Hotspot Explorer":
             map_data[lat_col] = pd.to_numeric(map_data[lat_col], errors="coerce")
             map_data[lon_col] = pd.to_numeric(map_data[lon_col], errors="coerce")
             map_data = map_data.dropna(subset=[lat_col, lon_col])
-            map_data = map_data[
-                map_data[lat_col].between(-90, 90)
-                & map_data[lon_col].between(-180, 180)
-            ]
+            map_data = map_data[map_data[lat_col].between(-90, 90) & map_data[lon_col].between(-180, 180)]
             if map_data.empty:
                 st.warning("No valid GPS coordinates found.")
             else:
@@ -547,42 +424,22 @@ elif page == "Hotspot Explorer":
                 st.markdown("### Accident Location Map")
                 map_data["_Map_Size"] = 1
                 map_fatal_col = find_col(map_data, ["Fatal (1/0)", "Fatal"])
-                fig = px.scatter_map(
-                    map_data,
-                    lat=lat_col,
-                    lon=lon_col,
-                    color=map_fatal_col if map_fatal_col else None,
-                    size="_Map_Size",
-                    size_max=9,
-                    zoom=10,
-                    map_style="open-street-map",
-                    title="Recorded Accident Locations in Multan",
-                )
+                fig = px.scatter_map(map_data, lat=lat_col, lon=lon_col, color=map_fatal_col if map_fatal_col else None, size="_Map_Size", size_max=9, zoom=10, map_style="open-street-map", title="Recorded Accident Locations in Multan")
                 show_chart(fig)
                 st.caption("Each point represents a recorded accident with valid GPS coordinates.")
-
                 st.divider()
                 st.markdown("### Hotspot Detection")
-                eps = st.slider(
-                    "Clustering distance (km)", 0.1, 2.0, 0.5, 0.1
-                )
-                min_samples = st.slider(
-                    "Minimum accidents per cluster", 2, 15, 3
-                )
+                eps = st.slider("Clustering distance (km)", 0.1, 2.0, 0.5, 0.1)
+                min_samples = st.slider("Minimum accidents per cluster", 2, 15, 3)
                 if st.button("Detect Geographic Hotspots"):
                     with st.spinner("Detecting hotspots..."):
                         try:
-                            hotspots = detect_hotspots(
-                                map_data, eps=eps, min_samples=min_samples
-                            )
+                            hotspots = detect_hotspots(map_data, eps=eps, min_samples=min_samples)
                             if hotspots is not None and not hotspots.empty:
                                 st.success(f"{len(hotspots)} hotspot clusters identified.")
                                 st.dataframe(hotspots, use_container_width=True)
                             else:
-                                st.info(
-                                    "No clusters detected. Try changing the "
-                                    "distance or minimum record settings."
-                                )
+                                st.info("No clusters detected. Try changing the distance or minimum record settings.")
                         except Exception as error:
                             st.error(f"Hotspot detection error: {error}")
 
@@ -594,10 +451,7 @@ elif page == "Location Prioritization":
     if candidate_data is None or candidate_data.empty:
         st.warning("Candidate location dataset is unavailable.")
     else:
-        st.write(
-            "Locations are ranked using historical accident frequency, "
-            "fatal records and year coverage."
-        )
+        st.write("Locations are ranked using historical accident frequency, fatal records and year coverage.")
         try:
             ranked_data = calculate_priority(candidate_data.copy())
             if ranked_data is None or ranked_data.empty:
@@ -611,233 +465,161 @@ elif page == "Location Prioritization":
                     chart_data = ranked_data.copy()
                     label_col = rank_col if rank_col else chart_data.columns[0]
                     chart_data[label_col] = chart_data[label_col].astype(str)
-                    fig = px.bar(
-                        chart_data.head(15), x=score_col, y=label_col,
-                        orientation="h", title="Top 15 Priority Locations",
-                        text=score_col
-                    )
+                    fig = px.bar(chart_data.head(15), x=score_col, y=label_col, orientation="h", title="Top 15 Priority Locations", text=score_col)
                     fig.update_layout(yaxis={"categoryorder": "total ascending"})
                     show_chart(fig)
                 st.markdown("### How Priority is Calculated")
-                st.info(
-                    "Priority Score = 50% accident count + 30% fatal "
-                    "accident count + 20% year coverage."
-                )
-                st.caption(
-                    "This is a historical planning indicator, not a "
-                    "prediction of future accidents."
-                )
+                st.info("Priority Score = 50% accident count + 30% fatal accident count + 20% year coverage.")
+                st.caption("This is a historical planning indicator, not a prediction of future accidents.")
                 with st.expander("Understand the Priority Method"):
                     st.write(explain_priority())
         except Exception as error:
             st.error(f"Priority calculation error: {error}")
 
 # =========================================================
-# ACCIDENT PREDICTION
+# ACCIDENT PREDICTION - FIXED
 # =========================================================
 elif page == "Accident Prediction":
     st.subheader("🧠 Accident Fatal-Outcome Risk Estimation")
-    st.write(
-        "This research prototype estimates whether a reported accident "
-        "may be fatal, using patterns learned from historical records."
-    )
-    st.warning(
-        "Important: This estimates fatal-outcome risk conditional on an "
-        "accident already being reported. It does NOT predict whether, "
-        "when, or where a future accident will occur. It is not an "
-        "emergency decision tool."
-    )
-
+    st.write("This research prototype estimates whether a reported accident may be fatal, using patterns learned from historical records.")
+    st.warning("Important: This estimates fatal-outcome risk conditional on an accident already being reported. It does NOT predict whether, when, or where a future accident will occur. It is not an emergency decision tool.")
     try:
         with st.spinner("Training/loading the Random Forest model..."):
             prediction_model, model_metrics = get_prediction_model(accident_data)
-
         st.success("Random Forest model is ready.")
+        st.info(f"Model trained on available features: {', '.join(model_metrics.get('used_features', []))}")
         st.markdown("### Model Evaluation")
         m1, m2, m3, m4 = st.columns(4)
         m1.metric("Accuracy", f"{model_metrics['accuracy']:.1%}")
         m2.metric("Precision", f"{model_metrics['precision']:.1%}")
         m3.metric("Recall", f"{model_metrics['recall']:.1%}")
         m4.metric("F1-score", f"{model_metrics['f1_score']:.1%}")
-
-        st.caption(
-            f"Training records: {model_metrics['training_records']:,} | "
-            f"Testing records: {model_metrics['testing_records']:,}. "
-            "These are results from a stratified random holdout split; "
-            "temporal validation is still needed before operational use."
-        )
+        st.caption(f"Training records: {model_metrics['training_records']:,} | Testing records: {model_metrics['testing_records']:,}")
 
         st.markdown("#### Confusion Matrix")
         cm = model_metrics["confusion_matrix"]
-        cm_df = pd.DataFrame(
-            cm,
-            index=["Actual: Non-fatal", "Actual: Fatal"],
-            columns=["Predicted: Non-fatal", "Predicted: Fatal"],
-        )
+        cm_df = pd.DataFrame(cm, index=["Actual: Non-fatal", "Actual: Fatal"], columns=["Predicted: Non-fatal", "Predicted: Fatal"])
         st.dataframe(cm_df, use_container_width=True)
 
         st.divider()
         st.markdown("### Estimate Risk for a Reported Accident")
         st.write("Enter the known details of an accident. Do not guess unknown values.")
 
-        features = [
-            "Month",
-            "Weekday (1=Mon)",
-            "Hour (start)",
-            "Area",
-            "Cause",
-            "Collision type",
-            "Vehicles",
-        ]
-        missing_features = [col for col in features if col not in accident_data.columns]
-        if missing_features:
-            st.error(f"Prediction dataset is missing required columns: {missing_features}")
-        else:
-            with st.form("fatality_prediction_form"):
-                p1, p2, p3 = st.columns(3)
-                with p1:
-                    month_value = st.selectbox(
-                        "Month", list(range(1, 13)),
-                        index=0
-                    )
-                    weekday_value = st.selectbox(
-                        "Weekday (1=Monday)", list(range(1, 8)),
-                        index=0
-                    )
-                    hour_value = st.selectbox(
-                        "Hour (0–23)", list(range(24)),
-                        index=12
-                    )
-                with p2:
-                    area_options = safe_options(
-                        accident_data, "Area", ["Unknown"]
-                    )
-                    cause_options = safe_options(
-                        accident_data, "Cause", ["Unknown"]
-                    )
-                    area_value = st.selectbox("Area", area_options)
-                    cause_value = st.selectbox("Cause", cause_options)
-                with p3:
-                    collision_options = safe_options(
-                        accident_data, "Collision type", ["Unknown"]
-                    )
-                    collision_value = st.selectbox(
-                        "Collision type", collision_options
-                    )
-                    vehicle_value = st.number_input(
-                        "Vehicles involved", min_value=1, max_value=50,
-                        value=2, step=1
-                    )
+        used = model_metrics.get("used_features", [])
+        # Sirf woh inputs dikhao jo model ne seekhe hain - yehi fix hai
+        with st.form("fatality_prediction_form"):
+            p1, p2, p3 = st.columns(3)
+            month_value = 1
+            weekday_value = 1
+            hour_value = 12
+            area_value = "Unknown"
+            cause_value = "Unknown"
+            collision_value = "Unknown"
+            vehicle_value = 2
 
-                predict_clicked = st.form_submit_button(
-                    "Estimate Fatal-Outcome Risk",
-                    use_container_width=True
-                )
+            with p1:
+                if "Month" in used:
+                    month_value = st.selectbox("Month", list(range(1, 13)), index=0)
+                if "Weekday (1=Mon)" in used:
+                    weekday_value = st.selectbox("Weekday (1=Monday)", list(range(1, 8)), index=0)
+                if "Hour (start)" in used:
+                    hour_value = st.selectbox("Hour (0–23)", list(range(24)), index=12)
+            with p2:
+                if "Area" in used:
+                    area_value = st.selectbox("Area", safe_options(accident_data, area_col, ["Unknown"]))
+                if "Cause" in used:
+                    cause_value = st.selectbox("Cause", safe_options(accident_data, cause_col, ["Unknown"]))
+            with p3:
+                collision_col = find_col(accident_data, ["Collision type", "Collision"])
+                if "Collision type" in used:
+                    collision_value = st.selectbox("Collision type", safe_options(accident_data, collision_col, ["Unknown"]))
+                if "Vehicles" in used:
+                    vehicle_value = st.number_input("Vehicles involved", min_value=1, max_value=50, value=2, step=1)
 
-            if predict_clicked:
-                input_values = {
-                    "Month": int(month_value),
-                    "Weekday (1=Mon)": int(weekday_value),
-                    "Hour (start)": int(hour_value),
-                    "Area": area_value,
-                    "Cause": cause_value,
-                    "Collision type": collision_value,
-                    "Vehicles": int(vehicle_value),
-                }
-                try:
-                    prediction_result = predict_accident_severity(
-                        prediction_model, input_values
-                    )
-                    st.markdown("### Model Result")
-                    st.metric(
-                        "Estimated Fatal-Outcome Probability",
-                        f"{prediction_result['fatal_probability']:.2f}%"
-                    )
-                    st.write(
-                        "**Model classification:**",
-                        "Fatal outcome" if prediction_result["prediction"] == 1
-                        else "Non-fatal outcome"
-                    )
-                    st.write(
-                        "**Risk category:**",
-                        prediction_result["risk_level"]
-                    )
-                    st.info(prediction_result["interpretation"])
-                    st.caption(
-                        "This is a statistical estimate based on historical "
-                        "records, not a guarantee, causal conclusion, or "
-                        "replacement for professional assessment."
-                    )
-                except Exception as error:
-                    st.error(f"Prediction could not be generated: {error}")
+            predict_clicked = st.form_submit_button("Estimate Fatal-Outcome Risk", use_container_width=True)
 
+        if predict_clicked:
+            input_values = {}
+            if "Month" in used: input_values["Month"] = int(month_value)
+            if "Weekday (1=Mon)" in used: input_values["Weekday (1=Mon)"] = int(weekday_value)
+            if "Hour (start)" in used: input_values["Hour (start)"] = int(hour_value)
+            if "Area" in used: input_values["Area"] = area_value
+            if "Cause" in used: input_values["Cause"] = cause_value
+            if "Collision type" in used: input_values["Collision type"] = collision_value
+            if "Vehicles" in used: input_values["Vehicles"] = int(vehicle_value)
+            try:
+                prediction_result = predict_accident_severity(prediction_model, input_values)
+                st.markdown("### Model Result")
+                st.metric("Estimated Fatal-Outcome Probability", f"{prediction_result['fatal_probability']:.2f}%")
+                st.write("**Model classification:**", "Fatal outcome" if prediction_result["prediction"] == 1 else "Non-fatal outcome")
+                st.write("**Risk category:**", prediction_result["risk_level"])
+                st.info(prediction_result["interpretation"])
+                st.caption("This is a statistical estimate based on historical records, not a guarantee, causal conclusion, or replacement for professional assessment.")
+            except Exception as error:
+                st.error(f"Prediction could not be generated: {error}")
     except Exception as error:
         st.error(f"Prediction model could not be trained: {error}")
-        st.info(
-            "Check that data/accident_data.csv contains both fatal and "
-            "non-fatal records and all required prediction columns."
-        )
+        st.info("Check that data/accident_data.csv contains both fatal and non-fatal records.")
 
 # =========================================================
-# AI ASSISTANT
+# AI ASSISTANT - Q&A + PREDICTIVE AGENT
 # =========================================================
 elif page == "AI Assistant":
     st.subheader("🤖 RoadGuard AI Assistant")
-    st.write(
-        "Ask questions about historical Multan road accident patterns "
-        "and candidate locations."
-    )
-    st.info(
-        "The current assistant uses local, data-grounded question-answering "
-        "logic. It does not use an external LLM API."
-    )
-    question = st.text_input(
-        "Ask your question",
-        placeholder="Which year recorded the most accidents?"
-    )
+    st.write("Ask questions about historical Multan road accident patterns and candidate locations.")
+    st.info("The current assistant uses local, data-grounded question-answering logic. It does not use an external LLM API.")
+
+    # --- Part 1: Normal Q&A ---
+    st.markdown("### 1. Ask a Question About History")
+    question = st.text_input("Ask your question", placeholder="Which year recorded the most accidents?")
     if st.button("Get Answer"):
         if not question.strip():
             st.warning("Please enter a question first.")
         else:
             with st.spinner("Analysing project data..."):
                 try:
-                    response = answer_question(
-                        question, accident_data, gps_data, candidate_data
-                    )
+                    response = answer_question(question, accident_data, gps_data, candidate_data)
                     st.markdown("### Answer")
                     st.write(response)
                 except Exception as error:
                     st.error(f"Assistant error: {error}")
+
+    st.divider()
+
+    # --- Part 2: Predictive Agent ---
+    st.markdown("### 2. 🔮 Predictive Agent - Future Risk + Action Plan")
+    st.write("Area aur time batao, agent risk + priority + action batayega.")
+    try:
+        with st.spinner("Loading predictive agent..."):
+            pred_model, _ = get_prediction_model(accident_data)
+        pa1, pa2 = st.columns(2)
+        with pa1:
+            agent_area = st.selectbox("Agent - Area", safe_options(accident_data, area_col, ["Unknown"]), key="agent_area")
+            agent_month = st.selectbox("Agent - Month", list(range(1, 13)), key="agent_month")
+        with pa2:
+            agent_hour = st.selectbox("Agent - Hour (0-23)", list(range(24)), index=12, key="agent_hour")
+            agent_cause = st.selectbox("Agent - Cause", safe_options(accident_data, cause_col, ["Unknown"]), key="agent_cause")
+        if st.button("Get Predictive Assessment", use_container_width=True):
+            result_text = predictive_assessment(agent_area, agent_month, agent_hour, agent_cause, pred_model, candidate_data)
+            st.markdown("### Predictive Agent Result")
+            st.write(result_text)
+    except Exception as e:
+        st.error(f"Predictive Agent not available: {e}")
 
 # =========================================================
 # REPORTS
 # =========================================================
 elif page == "Reports":
     st.subheader("📄 Project Reports")
-    st.write(
-        "Generate a report using the available accident, GPS and "
-        "candidate-location datasets."
-    )
+    st.write("Generate a report using the available accident, GPS and candidate-location datasets.")
     if st.button("Generate Project Report"):
         with st.spinner("Generating report..."):
             try:
-                report = generate_report(
-                    accident_data, gps_data, candidate_data
-                )
+                report = generate_report(accident_data, gps_data, candidate_data)
                 if isinstance(report, bytes):
-                    st.download_button(
-                        "Download Report",
-                        data=report,
-                        file_name="RoadGuard_AI_Report",
-                        mime="application/octet-stream",
-                    )
+                    st.download_button("Download Report", data=report, file_name="RoadGuard_AI_Report", mime="application/octet-stream")
                 elif isinstance(report, str):
-                    st.download_button(
-                        "Download Report",
-                        data=report,
-                        file_name="RoadGuard_AI_Report.txt",
-                        mime="text/plain",
-                    )
+                    st.download_button("Download Report", data=report, file_name="RoadGuard_AI_Report.txt", mime="text/plain")
                 else:
                     st.write(report)
             except Exception as error:
@@ -851,8 +633,7 @@ elif page == "About":
     st.markdown("""
 ### Intelligent Road Safety Analytics and Decision-Support System
 
-**RoadGuard AI** is a data-driven road safety analytics prototype
-developed for Multan, Pakistan.
+**RoadGuard AI** is a data-driven road safety analytics prototype developed for Multan, Pakistan.
 
 ### Study Scope
 - Study period: 2023–2025
@@ -872,11 +653,7 @@ developed for Multan, Pakistan.
 9. New accident registration and database record management
 
 ### Important Limitations
-This prototype analyzes historical recorded data. The prediction page
-estimates fatal outcome among reported accidents; it does not forecast
-future accident occurrence or exact locations. Traffic-volume and
-exposure data are not currently included. Model outputs and priority
-scores support research and planning, not replace professional decisions.
+This prototype analyzes historical recorded data. The prediction page estimates fatal outcome among reported accidents; it does not forecast future accident occurrence or exact locations. Traffic-volume and exposure data are not currently included. Model outputs and priority scores support research and planning, not replace professional decisions.
 """)
 
 # =========================================================
