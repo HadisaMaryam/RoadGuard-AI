@@ -1,21 +1,14 @@
-
 import streamlit as st
 from supabase import create_client
-
 
 def get_supabase_client():
     url = st.secrets["SUPABASE_URL"]
     key = st.secrets["SUPABASE_KEY"]
     return create_client(url, key)
 
-
 def get_authenticated_client():
-    access_token = st.session_state.get(
-        "supabase_access_token"
-    )
-    refresh_token = st.session_state.get(
-        "supabase_refresh_token"
-    )
+    access_token = st.session_state.get("supabase_access_token")
+    refresh_token = st.session_state.get("supabase_refresh_token")
 
     if not access_token:
         raise Exception(
@@ -35,7 +28,6 @@ def get_authenticated_client():
             refresh_token
         )
 
-        # Save refreshed tokens if Supabase returns a new session
         session = getattr(response, "session", None)
 
         if session:
@@ -52,7 +44,6 @@ def get_authenticated_client():
         raise Exception(
             f"Supabase authentication error: {error}"
         )
-
 
 def register_accident(accident_data):
     try:
@@ -76,7 +67,6 @@ def register_accident(accident_data):
             "error": str(error)
         }
 
-
 def get_registered_accidents():
     try:
         supabase = get_authenticated_client()
@@ -89,8 +79,11 @@ def get_registered_accidents():
             .execute()
         )
 
-        return response.data
+        return response.data or []
 
     except Exception as error:
-        st.error(f"Database error: {error}")
-        return []
+        # Error ko chhupana nahi, wapas bhejna hai taake app.py dikha sake
+        return {
+            "success": False,
+            "error": str(error)
+        }
