@@ -179,7 +179,7 @@ def safe_options(data, column, fallback):
     return sorted(values) if values else fallback
 
 # =========================================================
-# COMMON HEADER AND DATA COLUMNS
+# COMMON HEADER
 # =========================================================
 st.markdown("""
 <div class="hero">
@@ -214,7 +214,6 @@ if page == "Accident Registration":
             accident_type = st.selectbox("Accident Type *", ["Collision", "Over Speeding", "Motorcycle Accident", "Pedestrian Accident", "Vehicle Rollover", "Hit and Run", "Other"])
             reported_cause = st.selectbox("Reported Cause", ["Over Speeding", "Blind Road Crossing", "Wrong Turning", "Carelessness", "Reckless Driving", "Road Condition", "Weather", "Unknown", "Other"])
             severity = st.selectbox("Accident Severity", ["Property Damage", "Injury", "Fatal"])
-
         st.divider()
         st.markdown("### 2. Casualty and Vehicle Details")
         c3, c4, c5 = st.columns(3)
@@ -224,7 +223,6 @@ if page == "Accident Registration":
             deaths = st.number_input("Deaths", min_value=0, value=0, step=1)
         with c5:
             vehicles = st.number_input("Vehicles Involved", min_value=1, value=1, step=1)
-
         st.divider()
         st.markdown("### 3. Geographic Information")
         gps_available = st.checkbox("I have verified GPS coordinates")
@@ -236,7 +234,6 @@ if page == "Accident Registration":
                 latitude = st.number_input("Latitude", min_value=-90.0, max_value=90.0, value=30.1575, format="%.6f")
             with g2:
                 longitude = st.number_input("Longitude", min_value=-180.0, max_value=180.0, value=71.5249, format="%.6f")
-
         st.divider()
         st.markdown("### 4. Environmental Details")
         e1, e2 = st.columns(2)
@@ -285,17 +282,16 @@ if page == "Accident Registration":
                 st.code(result.get("error", "Unknown database error"))
 
 # =========================================================
-# REGISTERED ACCIDENTS - FIXED
+# REGISTERED ACCIDENTS
 # =========================================================
 elif page == "Registered Accidents":
     st.subheader("📋 Registered Accident Records")
     with st.spinner("Loading registered accidents..."):
         registered_data = get_registered_accidents()
 
-    # Agar database se error aaya hai to wohi dikhao, khaali mat bolo
     if isinstance(registered_data, dict) and not registered_data.get("success", True):
         st.error(f"Database error: {registered_data.get('error')}")
-        st.info("Logout karke dobara login karein. Agar phir bhi error aaye to Supabase me RLS Policy check karein.")
+        st.info("Logout and login again. If error persists, check Supabase RLS Policy.")
     elif registered_data:
         registered_df = pd.DataFrame(registered_data)
         st.metric("Total Registered Accidents", f"{len(registered_df):,}")
@@ -400,7 +396,7 @@ elif page == "Accident Analytics":
     st.dataframe(accident_data.describe(include="all").T, use_container_width=True)
 
 # =========================================================
-# HOTSPOT EXPLORER
+# HOTSPOT EXPLORER - MAP FIXED
 # =========================================================
 elif page == "Hotspot Explorer":
     st.subheader("📍 Geographic Accident Hotspots")
@@ -424,7 +420,18 @@ elif page == "Hotspot Explorer":
                 st.markdown("### Accident Location Map")
                 map_data["_Map_Size"] = 1
                 map_fatal_col = find_col(map_data, ["Fatal (1/0)", "Fatal"])
-                fig = px.scatter_map(map_data, lat=lat_col, lon=lon_col, color=map_fatal_col if map_fatal_col else None, size="_Map_Size", size_max=9, zoom=10, map_style="open-street-map", title="Recorded Accident Locations in Multan")
+                fig = px.scatter_map(
+                    map_data,
+                    lat=lat_col,
+                    lon=lon_col,
+                    color=map_fatal_col if map_fatal_col else None,
+                    size="_Map_Size",
+                    size_max=9,
+                    zoom=11,
+                    center={"lat": 30.1575, "lon": 71.5249},
+                    map_style="carto-positron",
+                    title="Recorded Accident Locations in Multan",
+                )
                 show_chart(fig)
                 st.caption("Each point represents a recorded accident with valid GPS coordinates.")
                 st.divider()
@@ -477,7 +484,7 @@ elif page == "Location Prioritization":
             st.error(f"Priority calculation error: {error}")
 
 # =========================================================
-# ACCIDENT PREDICTION - FIXED
+# ACCIDENT PREDICTION
 # =========================================================
 elif page == "Accident Prediction":
     st.subheader("🧠 Accident Fatal-Outcome Risk Estimation")
@@ -495,18 +502,14 @@ elif page == "Accident Prediction":
         m3.metric("Recall", f"{model_metrics['recall']:.1%}")
         m4.metric("F1-score", f"{model_metrics['f1_score']:.1%}")
         st.caption(f"Training records: {model_metrics['training_records']:,} | Testing records: {model_metrics['testing_records']:,}")
-
         st.markdown("#### Confusion Matrix")
         cm = model_metrics["confusion_matrix"]
         cm_df = pd.DataFrame(cm, index=["Actual: Non-fatal", "Actual: Fatal"], columns=["Predicted: Non-fatal", "Predicted: Fatal"])
         st.dataframe(cm_df, use_container_width=True)
-
         st.divider()
         st.markdown("### Estimate Risk for a Reported Accident")
         st.write("Enter the known details of an accident. Do not guess unknown values.")
-
         used = model_metrics.get("used_features", [])
-        # Sirf woh inputs dikhao jo model ne seekhe hain - yehi fix hai
         with st.form("fatality_prediction_form"):
             p1, p2, p3 = st.columns(3)
             month_value = 1
@@ -516,7 +519,6 @@ elif page == "Accident Prediction":
             cause_value = "Unknown"
             collision_value = "Unknown"
             vehicle_value = 2
-
             with p1:
                 if "Month" in used:
                     month_value = st.selectbox("Month", list(range(1, 13)), index=0)
@@ -535,9 +537,7 @@ elif page == "Accident Prediction":
                     collision_value = st.selectbox("Collision type", safe_options(accident_data, collision_col, ["Unknown"]))
                 if "Vehicles" in used:
                     vehicle_value = st.number_input("Vehicles involved", min_value=1, max_value=50, value=2, step=1)
-
             predict_clicked = st.form_submit_button("Estimate Fatal-Outcome Risk", use_container_width=True)
-
         if predict_clicked:
             input_values = {}
             if "Month" in used: input_values["Month"] = int(month_value)
@@ -568,8 +568,6 @@ elif page == "AI Assistant":
     st.subheader("🤖 RoadGuard AI Assistant")
     st.write("Ask questions about historical Multan road accident patterns and candidate locations.")
     st.info("The current assistant uses local, data-grounded question-answering logic. It does not use an external LLM API.")
-
-    # --- Part 1: Normal Q&A ---
     st.markdown("### 1. Ask a Question About History")
     question = st.text_input("Ask your question", placeholder="Which year recorded the most accidents?")
     if st.button("Get Answer"):
@@ -583,12 +581,9 @@ elif page == "AI Assistant":
                     st.write(response)
                 except Exception as error:
                     st.error(f"Assistant error: {error}")
-
     st.divider()
-
-    # --- Part 2: Predictive Agent ---
     st.markdown("### 2. 🔮 Predictive Agent - Future Risk + Action Plan")
-    st.write("Area aur time batao, agent risk + priority + action batayega.")
+    st.write("Select area and time. The agent will show risk, priority and recommended action.")
     try:
         with st.spinner("Loading predictive agent..."):
             pred_model, _ = get_prediction_model(accident_data)
