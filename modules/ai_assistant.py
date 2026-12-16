@@ -31,7 +31,6 @@ def get_fatal_count(data):
         return None
 
     values = data[fatal_col]
-
     numeric = pd.to_numeric(values, errors="coerce")
 
     if numeric.notna().any():
@@ -69,20 +68,14 @@ def answer_question(
     month_col = find_column(data, ["Month"])
     cause_col = find_column(data, ["Cause"])
     area_col = find_column(data, ["Area"])
-    fatal_col = find_column(
-        data,
-        ["Fatal (1/0)", "Fatal", "Fatal label"]
-    )
 
     # --------------------------------
     # TOTAL ACCIDENT RECORDS
     # --------------------------------
-
     if any(word in q for word in [
         "total", "how many accidents",
         "number of accidents", "records"
     ]):
-
         return (
             f"The accident dataset contains "
             f"{len(data):,} recorded accident records."
@@ -91,20 +84,15 @@ def answer_question(
     # --------------------------------
     # YEAR ANALYSIS
     # --------------------------------
-
     if "year" in q and year_col:
-
         yearly = (
             data[year_col]
             .value_counts()
             .sort_values(ascending=False)
         )
-
         if not yearly.empty:
-
             highest_year = yearly.index[0]
             highest_count = int(yearly.iloc[0])
-
             return (
                 f"The highest recorded accident count is "
                 f"in {highest_year}, with "
@@ -114,32 +102,24 @@ def answer_question(
     # --------------------------------
     # MONTH ANALYSIS
     # --------------------------------
-
     if "month" in q and month_col:
-
         month_values = pd.to_numeric(
             data[month_col],
             errors="coerce"
         )
-
         monthly = month_values.value_counts()
-
         monthly = monthly[
             monthly.index.to_series().between(1, 12).values
         ]
-
         if not monthly.empty:
-
             month_names = [
                 "January", "February", "March",
                 "April", "May", "June",
                 "July", "August", "September",
                 "October", "November", "December"
             ]
-
             highest = int(monthly.idxmax())
             lowest = int(monthly.idxmin())
-
             return (
                 f"Highest recorded month: "
                 f"{month_names[highest - 1]} "
@@ -152,15 +132,11 @@ def answer_question(
     # --------------------------------
     # ACCIDENT CAUSES
     # --------------------------------
-
     if any(word in q for word in [
         "cause", "reason", "causes"
     ]) and cause_col:
-
         counts = data[cause_col].dropna().value_counts()
-
         if not counts.empty:
-
             return (
                 f"The most frequently recorded accident cause "
                 f"is '{counts.index[0]}', with "
@@ -170,15 +146,11 @@ def answer_question(
     # --------------------------------
     # ROAD AREA
     # --------------------------------
-
     if any(word in q for word in [
         "area", "location", "road area"
     ]) and area_col:
-
         counts = data[area_col].dropna().value_counts()
-
         if not counts.empty:
-
             return (
                 f"The road area with the highest number of "
                 f"recorded accidents is '{counts.index[0]}', "
@@ -188,18 +160,13 @@ def answer_question(
     # --------------------------------
     # FATAL ACCIDENTS
     # --------------------------------
-
     if any(word in q for word in [
         "fatal", "death", "deaths",
         "non-fatal", "non fatal"
     ]):
-
         fatal_count = get_fatal_count(data)
-
         if fatal_count is not None:
-
             non_fatal = len(data) - fatal_count
-
             return (
                 f"Fatal records: {fatal_count:,}\n\n"
                 f"Non-fatal records: {non_fatal:,}\n\n"
@@ -210,29 +177,23 @@ def answer_question(
     # --------------------------------
     # GPS RECORDS
     # --------------------------------
-
     if any(word in q for word in [
         "gps", "coordinates", "geographical"
     ]):
-
         if gps_data is not None:
-
             return (
                 f"The GPS dataset contains "
                 f"{len(gps_data):,} records."
             )
-
         return "The GPS dataset is not available."
 
     # --------------------------------
     # CANDIDATE LOCATIONS
     # --------------------------------
-
     if any(word in q for word in [
         "candidate", "priority", "prioritization",
         "highest priority", "ranked location"
     ]):
-
         if candidate_data is None or candidate_data.empty:
             return "Candidate location data is unavailable."
 
@@ -247,40 +208,32 @@ def answer_question(
         )
 
         if rank_col and accidents_col:
-
             ranked = candidate_data.copy()
-
             ranked[accidents_col] = pd.to_numeric(
                 ranked[accidents_col],
                 errors="coerce"
             )
-
             ranked = ranked.sort_values(
                 accidents_col,
                 ascending=False
             )
-
             best = ranked.iloc[0]
-
             result = (
                 f"Candidate location rank: "
                 f"{best[rank_col]}\n\n"
                 f"Recorded accidents: "
                 f"{int(best[accidents_col])}"
             )
-
             if fatal_candidate_col:
                 result += (
                     f"\nFatal records: "
                     f"{int(best[fatal_candidate_col])}"
                 )
-
             return (
                 result
                 + "\n\nThis is a historical candidate ranking, "
                 "not a prediction of future accidents."
             )
-
         return (
             f"The dataset contains {len(candidate_data)} "
             "candidate locations, but the available columns "
@@ -290,33 +243,26 @@ def answer_question(
     # --------------------------------
     # MISSING VALUES
     # --------------------------------
-
     if any(word in q for word in [
         "missing", "null", "incomplete", "data quality"
     ]):
-
         missing = data.isnull().sum()
         missing = missing[missing > 0]
-
         if missing.empty:
             return "No missing values were found in the accident dataset."
-
         details = "\n".join(
             f"- {column}: {int(count)} missing values"
             for column, count in missing.items()
         )
-
         return "Missing values by column:\n\n" + details
 
     # --------------------------------
     # DATASET INFORMATION
     # --------------------------------
-
     if any(word in q for word in [
         "dataset", "data", "columns",
         "information", "about project"
     ]):
-
         return (
             f"RoadGuard AI is analysing historical road "
             f"accident data.\n\n"
@@ -328,7 +274,6 @@ def answer_question(
     # --------------------------------
     # DEFAULT RESPONSE
     # --------------------------------
-
     return (
         "I can answer questions about:\n\n"
         "- Total accident records\n"
@@ -344,7 +289,7 @@ def answer_question(
     )
 
 # =========================================================
-# PREDICTIVE AGENT - NEW
+# PREDICTIVE AGENT - ENGLISH VERSION
 # Prediction + Priority + Action Plan
 # =========================================================
 def predictive_assessment(area, month, hour, cause, model, candidate_data):
@@ -392,16 +337,16 @@ def predictive_assessment(area, month, hour, cause, model, candidate_data):
                 ]
                 if not match.empty:
                     rank_val = match.iloc[0][rank_col] if rank_col else "N/A"
-                    priority_note = f"\n\n⚠️ Ye area Candidate Priority list me bhi hai (Rank: {rank_val})."
+                    priority_note = f"\n\n⚠️ This area is also present in the Candidate Priority List (Rank: {rank_val})."
     except Exception:
         priority_note = ""
 
     if prob < 30:
-        action = "Normal patrol rakhein. Regular monitoring kaafi hai."
+        action = "Maintain normal patrol. Regular monitoring is sufficient."
     elif prob < 60:
-        action = "Patrol + speed check badhayein. Is time pe checking point lagayein."
+        action = "Increase patrol and speed checking. Set up a checking point during this time."
     else:
-        action = "URGENT: Is area/time pe extra deployment, checkpoint aur speed monitoring lagayein."
+        action = "URGENT: Deploy additional personnel, set up a checkpoint and increase speed monitoring in this area during this time."
 
     month_names = ["", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
     month_name = month_names[int(month)] if 1 <= int(month) <= 12 else str(month)
@@ -411,6 +356,6 @@ def predictive_assessment(area, month, hour, cause, model, candidate_data):
         f"🗓️ Month: {month_name} | 🕐 Hour: {hour}:00 | Cause: {cause}\n\n"
         f"🎯 Estimated Fatal Risk: {prob}% ({res['risk_level']})"
         f"{priority_note}\n\n"
-        f"✅ Suggested Action: {action}\n\n"
+        f"✅ Recommended Action: {action}\n\n"
         f"ℹ️ {res['interpretation']}"
     )
